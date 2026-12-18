@@ -1,0 +1,61 @@
+flowchart LR
+  subgraph Field["People"]
+    T["Outreach team<br/>voice note or message"]
+    D["Dispatcher console<br/>React, in the browser"]
+    CT["Shelter caretaker<br/>email inbox"]
+  end
+
+  subgraph Region["AWS ap-south-1 (Mumbai): one SAM stack, fully serverless"]
+    CF["CloudFront (HTTPS)<br/>/* web · /api/* API"]
+    WEB[("S3 web bucket<br/>private, OAC")]
+    GW["API Gateway HTTP API<br/>20 rps · burst 60"]
+    API["Lambda: api<br/>router · min-cost flow<br/>holds · hourly quotas"]
+    VB[("S3 voice bucket<br/>presigned POST ≤ 2 MB<br/>deleted after 1 day")]
+    TR["Amazon Transcribe<br/>hi-IN / en-IN"]
+    BR["Amazon Bedrock<br/>Claude Haiku 4.5<br/>India inference profile"]
+    SH[("DynamoDB Shelters<br/>free counters · holds map<br/>check-in records<br/>(a family = 1 room)")]
+    RQ[("DynamoDB Requests<br/>GSI byStatus · Streams")]
+    EV[("DynamoDB Events<br/>audit log · leases · quotas")]
+    EB["EventBridge<br/>every minute"]
+    SW["Lambda: sweeper<br/>return expired beds<br/>release orphan holds<br/>heal stuck reports"]
+    NT["Lambda: notifier<br/>Streams consumer"]
+    SNS["SNS caretaker topic"]
+    DLQ[("SQS dead-letter queue")]
+    CW["CloudWatch<br/>logs · metrics · dashboard · alarms"]
+  end
+  OM["Open-Meteo weather<br/>cached 15 min per warm Lambda"]
+
+  T --> D
+  D -->|HTTPS| CF
+  CF -->|"/*"| WEB
+  CF -->|"/api/*"| GW --> API
+  D -->|"① upload audio"| VB
+  API -->|"② start job, then poll"| TR
+  TR -->|"reads audio,<br/>writes transcript"| VB
+  API -->|"③ read report"| BR
+  API -->|"① take a bed<br/>IF one is free"| SH
+  API -->|"② open → held<br/>IF still open, else undo ①"| RQ
+  API -->|"audit · quotas"| EV
+  API --> OM
+  EB --> SW
+  SW -->|"return expired beds,<br/>release orphans"| SH
+  SW -->|"reopen, or mark<br/>sheltered"| RQ
+  RQ -->|"stream: open → held"| NT
+  NT -->|"① lease · ③ mark done"| EV
+  NT -->|"② publish once"| SNS --> CT
+  NT -.->|"after 3 failures"| DLQ
+  API -.-> CW
+  SW -.-> CW
+  NT -.-> CW
+
+  classDef compute fill:#fff7ed,stroke:#c2410c,stroke-width:2px,color:#111827
+  classDef data fill:#eff6ff,stroke:#1d4ed8,stroke-width:2px,color:#111827
+  classDef edge fill:#f5f3ff,stroke:#6d28d9,stroke-width:2px,color:#111827
+  classDef ai fill:#ecfdf5,stroke:#047857,stroke-width:2px,color:#111827
+  classDef person fill:#ffffff,stroke:#111827,stroke-width:2px,color:#111827
+  class API,SW,NT,EB compute
+  class SH,RQ,EV,VB,WEB,DLQ data
+  class CF,GW edge
+  class TR,BR ai
+  class T,D,CT,OM person
+  class SNS,CW edge

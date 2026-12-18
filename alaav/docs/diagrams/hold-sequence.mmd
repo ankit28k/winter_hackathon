@@ -1,0 +1,38 @@
+sequenceDiagram
+  autonumber
+  participant UI as Dispatcher console
+  participant L as Lambda api
+  participant S as DynamoDB Shelters (one item per shelter, a family = one room)
+  participant R as DynamoDB Requests
+  participant N as Lambda notifier (Streams)
+  participant E as SNS → caretaker
+  participant W as Lambda sweeper (every minute)
+
+  UI->>L: POST /requests/{id}/hold (Idempotency-Key)
+  L->>S: UpdateItem available.men -= 1, holds.H = {...}<br/>IF available.men >= 1 AND attribute_not_exists(holds.H)
+  alt bed was free
+    S-->>L: OK (atomic, per item)
+    L->>R: UpdateItem status = held<br/>IF status = open
+    alt request still open
+      R-->>L: OK
+      L-->>UI: 201 HELD, expires in 10 min
+      R--)N: stream record open → held
+      N->>N: lease notify#H (conditional put)
+      N->>E: publish email
+      N->>N: mark lease done
+    else another dispatcher acted first
+      R-->>L: ConditionalCheckFailed
+      L->>S: release hold H (compensation)
+      L-->>UI: 409 REQUEST_NOT_OPEN
+    end
+  else no free bed, or same key retried
+    S-->>L: ConditionalCheckFailed
+    L->>S: GetItem (consistent): hold H exists? → replay
+    L-->>UI: 409 NO_BEDS or 200 replayed
+  end
+  Note over UI,S: Van arrives: POST /requests/{id}/arrive<br/>REMOVE holds.H, SET confirmed.H (bed stays taken), then request = sheltered
+  Note over W,R: Every minute the sweeper heals anything left half-done (each step is conditional, so re-running is safe)
+  W->>S: expired hold: REMOVE holds.H, available += 1<br/>IF holds.H.expiresAtMs < now
+  W->>R: reopen IF holdId = H
+  W->>S: orphan hold (no report points at it, older than 60 s): release
+  W->>R: report stuck "held" with its hold gone:<br/>sheltered IF confirmed.H, else reopen
