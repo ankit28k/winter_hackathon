@@ -1,0 +1,645 @@
+{
+ "_note": "ILLUSTRATIVE DEMO DATA. Shelter names follow the generic 'Rain Basera' naming used for Delhi night shelters and are placed at real neighbourhoods, but capacities, availability and facilities are invented for the demo. Not an official DUSIB dataset. Availability models a cold-wave night at ~23:30 when most shelters near the hotspots are already full.",
+ "shelters": [
+  {
+   "shelterId": "DL001",
+   "name": "Rain Basera \u2013 Kashmere Gate ISBT",
+   "area": "North Delhi",
+   "location": {
+    "lat": 28.6676,
+    "lng": 77.228
+   },
+   "capacity": {
+    "men": 80,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL002",
+   "name": "Rain Basera \u2013 Yamuna Pushta I",
+   "area": "Yamuna Pushta",
+   "location": {
+    "lat": 28.656,
+    "lng": 77.241
+   },
+   "capacity": {
+    "men": 120,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": true
+  },
+  {
+   "shelterId": "DL003",
+   "name": "Rain Basera \u2013 Yamuna Pushta (Women)",
+   "area": "Yamuna Pushta",
+   "location": {
+    "lat": 28.6538,
+    "lng": 77.2432
+   },
+   "capacity": {
+    "men": 0,
+    "women": 40,
+    "family": 0
+   },
+   "available": {
+    "men": 0,
+    "women": 1,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL004",
+   "name": "Rain Basera \u2013 Jama Masjid",
+   "area": "Old Delhi",
+   "location": {
+    "lat": 28.6507,
+    "lng": 77.2334
+   },
+   "capacity": {
+    "men": 60,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL005",
+   "name": "Rain Basera \u2013 Chandni Chowk (Family)",
+   "area": "Old Delhi",
+   "location": {
+    "lat": 28.6562,
+    "lng": 77.23
+   },
+   "capacity": {
+    "men": 0,
+    "women": 0,
+    "family": 14
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 8
+  },
+  {
+   "shelterId": "DL006",
+   "name": "Rain Basera \u2013 Ajmeri Gate",
+   "area": "New Delhi Rly Stn",
+   "location": {
+    "lat": 28.643,
+    "lng": 77.2195
+   },
+   "capacity": {
+    "men": 70,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL007",
+   "name": "Rain Basera \u2013 Paharganj",
+   "area": "Paharganj",
+   "location": {
+    "lat": 28.6448,
+    "lng": 77.213
+   },
+   "capacity": {
+    "men": 50,
+    "women": 15,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL008",
+   "name": "Rain Basera \u2013 Motia Khan",
+   "area": "Central Delhi",
+   "location": {
+    "lat": 28.65,
+    "lng": 77.205
+   },
+   "capacity": {
+    "men": 90,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": true
+  },
+  {
+   "shelterId": "DL009",
+   "name": "Rain Basera \u2013 Bangla Sahib Road",
+   "area": "Connaught Place",
+   "location": {
+    "lat": 28.6264,
+    "lng": 77.209
+   },
+   "capacity": {
+    "men": 40,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL010",
+   "name": "Rain Basera \u2013 Nizamuddin",
+   "area": "Nizamuddin",
+   "location": {
+    "lat": 28.5893,
+    "lng": 77.2507
+   },
+   "capacity": {
+    "men": 90,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL011",
+   "name": "Rain Basera \u2013 Nizamuddin (Women)",
+   "area": "Nizamuddin",
+   "location": {
+    "lat": 28.5878,
+    "lng": 77.247
+   },
+   "capacity": {
+    "men": 0,
+    "women": 30,
+    "family": 0
+   },
+   "available": {
+    "men": 0,
+    "women": 1,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": true
+  },
+  {
+   "shelterId": "DL012",
+   "name": "Rain Basera \u2013 Sarai Kale Khan",
+   "area": "Sarai Kale Khan",
+   "location": {
+    "lat": 28.589,
+    "lng": 77.258
+   },
+   "capacity": {
+    "men": 100,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL013",
+   "name": "Rain Basera \u2013 Sarai Kale Khan (Family)",
+   "area": "Sarai Kale Khan",
+   "location": {
+    "lat": 28.587,
+    "lng": 77.256
+   },
+   "capacity": {
+    "men": 0,
+    "women": 0,
+    "family": 20
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 8
+  },
+  {
+   "shelterId": "DL014",
+   "name": "Rain Basera \u2013 AIIMS (Patient Attendants)",
+   "area": "AIIMS",
+   "location": {
+    "lat": 28.5672,
+    "lng": 77.21
+   },
+   "capacity": {
+    "men": 150,
+    "women": 40,
+    "family": 10
+   },
+   "available": {
+    "men": 0,
+    "women": 1,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": true,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL015",
+   "name": "Rain Basera \u2013 Safdarjung",
+   "area": "AIIMS",
+   "location": {
+    "lat": 28.5685,
+    "lng": 77.2065
+   },
+   "capacity": {
+    "men": 60,
+    "women": 20,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": true
+  },
+  {
+   "shelterId": "DL016",
+   "name": "Rain Basera \u2013 Lodhi Road",
+   "area": "Lodhi Road",
+   "location": {
+    "lat": 28.588,
+    "lng": 77.227
+   },
+   "capacity": {
+    "men": 40,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL017",
+   "name": "Rain Basera \u2013 Lajpat Nagar",
+   "area": "South Delhi",
+   "location": {
+    "lat": 28.5677,
+    "lng": 77.2433
+   },
+   "capacity": {
+    "men": 50,
+    "women": 0,
+    "family": 8
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL018",
+   "name": "Rain Basera \u2013 Kalkaji",
+   "area": "South Delhi",
+   "location": {
+    "lat": 28.5494,
+    "lng": 77.2588
+   },
+   "capacity": {
+    "men": 60,
+    "women": 20,
+    "family": 0
+   },
+   "available": {
+    "men": 2,
+    "women": 2,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL019",
+   "name": "Rain Basera \u2013 Okhla Phase I",
+   "area": "South Delhi",
+   "location": {
+    "lat": 28.5355,
+    "lng": 77.27
+   },
+   "capacity": {
+    "men": 50,
+    "women": 0,
+    "family": 10
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL020",
+   "name": "Rain Basera \u2013 Geeta Colony",
+   "area": "East Delhi",
+   "location": {
+    "lat": 28.655,
+    "lng": 77.275
+   },
+   "capacity": {
+    "men": 70,
+    "women": 0,
+    "family": 12
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL021",
+   "name": "Rain Basera \u2013 Shahdara",
+   "area": "East Delhi",
+   "location": {
+    "lat": 28.6735,
+    "lng": 77.2895
+   },
+   "capacity": {
+    "men": 60,
+    "women": 20,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 1,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": true
+  },
+  {
+   "shelterId": "DL022",
+   "name": "Rain Basera \u2013 Anand Vihar ISBT",
+   "area": "East Delhi",
+   "location": {
+    "lat": 28.6469,
+    "lng": 77.316
+   },
+   "capacity": {
+    "men": 80,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL023",
+   "name": "Rain Basera \u2013 Karol Bagh",
+   "area": "West Delhi",
+   "location": {
+    "lat": 28.6519,
+    "lng": 77.1909
+   },
+   "capacity": {
+    "men": 50,
+    "women": 15,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 1,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL024",
+   "name": "Rain Basera \u2013 Sarai Rohilla",
+   "area": "North-West Delhi",
+   "location": {
+    "lat": 28.663,
+    "lng": 77.186
+   },
+   "capacity": {
+    "men": 70,
+    "women": 0,
+    "family": 10
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL025",
+   "name": "Rain Basera \u2013 Azadpur Mandi",
+   "area": "North-West Delhi",
+   "location": {
+    "lat": 28.7075,
+    "lng": 77.176
+   },
+   "capacity": {
+    "men": 100,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 2,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL026",
+   "name": "Rain Basera \u2013 Jahangirpuri (Family)",
+   "area": "North-West Delhi",
+   "location": {
+    "lat": 28.728,
+    "lng": 77.163
+   },
+   "capacity": {
+    "men": 0,
+    "women": 0,
+    "family": 18
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 1
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 8
+  },
+  {
+   "shelterId": "DL027",
+   "name": "Rain Basera \u2013 Tilak Nagar",
+   "area": "West Delhi",
+   "location": {
+    "lat": 28.64,
+    "lng": 77.095
+   },
+   "capacity": {
+    "men": 60,
+    "women": 20,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL028",
+   "name": "Rain Basera \u2013 Mehrauli",
+   "area": "South Delhi",
+   "location": {
+    "lat": 28.5244,
+    "lng": 77.1855
+   },
+   "capacity": {
+    "men": 40,
+    "women": 15,
+    "family": 6
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false,
+   "familyRoomMaxPeople": 5
+  },
+  {
+   "shelterId": "DL029",
+   "name": "Rain Basera \u2013 Badarpur",
+   "area": "South-East Delhi",
+   "location": {
+    "lat": 28.493,
+    "lng": 77.303
+   },
+   "capacity": {
+    "men": 50,
+    "women": 0,
+    "family": 0
+   },
+   "available": {
+    "men": 1,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": false,
+   "medicalDesk": false
+  },
+  {
+   "shelterId": "DL030",
+   "name": "Rain Basera \u2013 Dwarka Sector 10",
+   "area": "South-West Delhi",
+   "location": {
+    "lat": 28.581,
+    "lng": 77.057
+   },
+   "capacity": {
+    "men": 60,
+    "women": 20,
+    "family": 10
+   },
+   "available": {
+    "men": 0,
+    "women": 0,
+    "family": 0
+   },
+   "wheelchairAccessible": true,
+   "medicalDesk": true,
+   "familyRoomMaxPeople": 5
+  }
+ ]
+}

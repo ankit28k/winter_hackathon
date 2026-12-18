@@ -1,0 +1,47 @@
+flowchart LR
+  subgraph Field["Field and control room"]
+    D["Dispatcher console<br/>(React, browser)"]
+    T["Outreach team<br/>voice note / message"]
+  end
+  subgraph Edge["Amazon CloudFront"]
+    CF["HTTPS distribution<br/>/* web, /api/* API"]
+  end
+  subgraph Region["AWS ap-south-1 (Mumbai) - one SAM stack"]
+    WEB[("S3 web bucket<br/>private, OAC")]
+    VB[("S3 voice bucket<br/>presigned POST ≤ 2 MB<br/>deleted after 1 day")]
+    GW["API Gateway HTTP API<br/>20 rps, burst 60"]
+    API["Lambda api<br/>router · min-cost flow · holds"]
+    SH[("DynamoDB Shelters<br/>free counters + holds map<br/>one conditional write per bed")]
+    RQ[("DynamoDB Requests<br/>GSI byStatus · Streams")]
+    EV[("DynamoDB Events<br/>audit log · leases · hourly quotas")]
+    TR["Amazon Transcribe<br/>hi-IN / en-IN"]
+    BR["Amazon Bedrock<br/>Claude Haiku 4.5"]
+    EB["EventBridge<br/>rate(1 minute)"]
+    SW["Lambda sweeper<br/>reclaim expired holds"]
+    NT["Lambda notifier<br/>Streams consumer"]
+    SNS["SNS caretaker topic"]
+    DLQ[("SQS dead-letter queue")]
+    CW["CloudWatch<br/>logs · EMF metrics · dashboard · alarms"]
+  end
+  OM["Open-Meteo<br/>forecast"]
+  CT["Shelter caretaker<br/>email"]
+
+  T --> D
+  D --> CF
+  CF -- "/*" --> WEB
+  CF -- "/api/*" --> GW --> API
+  D -- "voice note" --> VB
+  API --> SH
+  API --> RQ
+  API --> EV
+  API -- "start job / poll" --> TR
+  TR -- "audio in, transcript out" --> VB
+  API -- "parse report" --> BR
+  API -- "weather (cached 15 min)" --> OM
+  EB --> SW --> SH
+  RQ -- "stream: open → held" --> NT
+  NT --> SNS --> CT
+  NT -. "after 3 failures" .-> DLQ
+  API -.-> CW
+  SW -.-> CW
+  NT -.-> CW

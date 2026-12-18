@@ -1,0 +1,35 @@
+{
+  "name": "@alaav/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/local.ts",
+    "start": "tsx src/local.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node build.mjs",
+    "import:shelters": "tsx src/scripts/import-shelters.ts"
+  },
+  "dependencies": {
+    "@alaav/core": "*",
+    "@aws-sdk/client-bedrock-runtime": "^3.1191.0",
+    "@aws-sdk/client-dynamodb": "^3.1191.0",
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/client-sns": "^3.1191.0",
+    "@aws-sdk/client-transcribe": "^3.1191.0",
+    "@aws-sdk/lib-dynamodb": "^3.1191.0",
+    "@aws-sdk/s3-presigned-post": "^3.1191.0",
+    "@aws-sdk/util-dynamodb": "^3.996.10",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.9.0",
+    "dynalite": "^3.2.2",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

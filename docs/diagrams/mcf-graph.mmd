@@ -1,0 +1,15 @@
+flowchart LR
+  S((S)) -- "cap 1, cost 0" --> R1["person A<br/>risk 83"]
+  S -- "cap 1" --> R2["person B<br/>risk 48"]
+  S -- "cap 1" --> R3["family of 4<br/>risk 68"]
+  R1 -- "cost = minutes × (1 + risk/50)<br/>+ 15 if medical and no desk" --> M1["Kashmere Gate · men<br/>cap = free beds"]
+  R1 --> M2["Motia Khan · men"]
+  R2 --> M1
+  R2 --> M2
+  R3 -- "only if group ≤ room size" --> F1["Sarai Kale Khan · family rooms"]
+  M1 --> T((T))
+  M2 --> T
+  F1 --> T
+  R1 -. "unserved: 100 000 × (risk + 1)" .-> T
+  R2 -.-> T
+  R3 -.-> T

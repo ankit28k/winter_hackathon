@@ -1,0 +1,24 @@
+{
+  "name": "alaav",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Alaav \u2014 cold-night rescue dispatch and risk-weighted shelter bed allocation (Winter Hacks 2026)",
+  "workspaces": [
+    "packages/core",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "test": "npm run test -w @alaav/core && npm run test -w @alaav/api",
+    "typecheck": "npm run typecheck -w @alaav/core && npm run typecheck -w @alaav/api && npm run typecheck -w @alaav/web",
+    "dev:api": "npm run dev -w @alaav/api",
+    "dev:web": "npm run dev -w @alaav/web",
+    "build:web": "npm run build -w @alaav/web",
+    "bench": "npm run bench -w @alaav/core",
+    "test:e2e": "npm run test:e2e -w @alaav/web"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
