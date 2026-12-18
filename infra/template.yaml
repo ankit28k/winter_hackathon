@@ -16,8 +16,8 @@ Parameters:
     Description: Optional. Receives CloudWatch alarm and AWS Budget emails (you must confirm the SNS subscription).
   BedrockModelId:
     Type: String
-    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
-    Description: Bedrock model or inference profile id used to parse free-text field reports. Empty string disables Bedrock (rules parser only).
+    Default: in.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Bedrock inference profile used to read field reports. in. keeps inference in India (ap-south-1/ap-south-2); global. is the fallback. Empty string disables Bedrock (rules parser only).
   BedrockRegion:
     Type: String
     Default: ''

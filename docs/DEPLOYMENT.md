@@ -16,10 +16,15 @@ command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes 
    ```
    The stack also creates its own budget if you pass `ALERT_EMAIL`.
 5. **Pick the region** `ap-south-1` (Mumbai). It's closest to the users, and Lambda, DynamoDB, the HTTP API and Bedrock (through cross-Region inference profiles) are all available there.
-6. **Bedrock model access (do this first; it can need a support ticket):** open the Bedrock console in ap-south-1 → Model catalog → Anthropic Claude Haiku 4.5. If AWS asks for Anthropic's one-time use-case form, submit it. Then test it in the Playground with the inference profile `global.anthropic.claude-haiku-4-5-20251001-v1:0` (or the India-only profile `in.anthropic.claude-haiku-4-5-20251001-v1:0` if you want inference kept inside India). If access isn't ready in time, deploy with `BEDROCK_MODEL_ID=""`; the app falls back to the rules parser and everything else works.
+6. **Bedrock model access (do this first; it can need a support ticket):** open the Bedrock console in ap-south-1 → Model catalog → Anthropic Claude Haiku 4.5. If AWS asks for Anthropic's one-time use-case form, submit it. Claude Haiku 4.5 is called through an **inference profile**, not a bare model id. Alaav prefers the India profile
+   `in.anthropic.claude-haiku-4-5-20251001-v1:0`, which keeps inference in ap-south-1/ap-south-2 (sensible for reports
+   about vulnerable people), and falls back to `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic models are
+   offered through AWS Marketplace: the first call from an admin identity completes the account's subscription, which
+   `deploy.sh`'s probe does for you, so the Lambda role's first call doesn't fail on it. Bedrock charges, including for
+   Marketplace models, appear in Cost Explorer and count toward the budget. If access isn't ready in time, deploy with `BEDROCK_MODEL_ID=""`; the app falls back to the rules parser and everything else works.
    Test it from the CLI right away:
    ```bash
-   aws bedrock-runtime converse --region ap-south-1 --model-id global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+   aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-4-5-20251001-v1:0 \
      --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}'
    ```
    If this fails with an access or quota error (some new accounts start with a Bedrock quota of 0), open Service Quotas →

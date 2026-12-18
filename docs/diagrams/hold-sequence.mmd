@@ -2,7 +2,7 @@ sequenceDiagram
   autonumber
   participant UI as Dispatcher console
   participant L as Lambda api
-  participant S as DynamoDB Shelters (one item per shelter)
+  participant S as DynamoDB Shelters (one item per shelter, a family = one room)
   participant R as DynamoDB Requests
   participant N as Lambda notifier (Streams)
   participant E as SNS → caretaker

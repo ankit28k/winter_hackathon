@@ -146,13 +146,25 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 | Shelter staff report walk-ins while holds are being placed | Optimistic concurrency on `version` with bounded retries and jittered backoff | "adjustAvailable … concurrent" test |
 | Stale plan committed | Holds are authoritative and plans are advisory: commit returns `REQUEST_NOT_OPEN`/`NO_BEDS` per row, and the UI offers to plan again | "stale plans conflict" test |
 | Stream record delivered twice (normal for Streams; also on batch retry) | Notifier leases `notify#holdId` with a conditional put and marks it done after publishing; the second delivery finds it done and skips | `notifier.test.ts` (memory + dynalite) |
-| Notifier crashes after taking the lease, before or after publishing | The lease expires after 20 s and the redelivered record takes it over and sends: no lost email, at worst one duplicate (at-least-once by design; see INTERVIEW_PREP.md §3) | "crash after taking the lease" test |
+| Notifier crashes after taking the lease, before or after publishing | The lease expires after 20 s and the redelivered record takes it over and sends: no lost email, at worst one duplicate (at-least-once by design: exactly-once delivery to an inbox is impossible, and a duplicate "someone is coming" email is the safe failure) | "crash after taking the lease" test |
 | Someone scripts the paid endpoints | Throttling, plus hourly quotas → rules fallback / 429 / skipped email; kill switch in DEPLOYMENT.md §4b | quota tests |
 | SNS publish fails for one record in a batch | The claim is released, only that record is returned in `batchItemFailures`, Lambda retries it; after 3 tries → SQS DLQ + alarm | `notifier.test.ts` |
 | Voice transcription retried, slow or failed | Job name = voice-note id, so a retried start is a no-op (`ConflictException` ignored); the UI polls for up to 2 min, then asks the team to type; a FAILED job's reason is shown | `voice.test.ts`, Playwright voice test |
 | Open-Meteo down | 2.5 s timeout → 1 retry → stale cache → labelled fallback; the UI shows "weather offline" | weather tests |
 | Bedrock throttled, unavailable or returns bad output | zod validation fails → rules parser; `BedrockIntakeFallback` metric | intake code path |
 | DynamoDB throttling or 5xx | SDK v3 standard retry (3 attempts, exponential backoff + jitter) | SDK config |
+
+## Correctness notes (where each guarantee lives in the code)
+
+| Question | Answer | Code | Test |
+|---|---|---|---|
+| Can a family be split across shelters? | No. A family is one request with one unit of flow; every edge has capacity 1, and min-cost flow with integer capacities has an integral optimum, so the unit goes to exactly one shelter. Family capacity is counted in rooms, and a room must fit the group (`familyRoomMaxPeople`). | `packages/core/src/matcher.ts` (`isCompatible`), `mcf.ts` | `matcher.test.ts` "families: one room each, never split…" |
+| Is a family's hold atomic? | Yes. A family takes one room, so its hold is **one** conditional `UpdateItem` on the shelter's item. There is never a multi-write hold to partially fail. | `apps/api/src/store/dynamo.ts` (`placeHold`) | `store.contract.test.ts` |
+| Transactions and `TransactionConflict`? | None used. Holds are single-item conditional writes; losers get `ConditionalCheckFailedException`, followed by one consistent read to classify it (replay, full, category missing, or expired holds to reclaim). Throttling is a different error and is retried by the SDK (3 attempts, backoff with jitter). | `dynamo.ts` | 100-way race on both stores; `smoke.sh` on real DynamoDB |
+| Does the sweeper update both tables? | Yes. (1) Shelter: `REMOVE holds.H, available += 1 IF holds.H.expiresAtMs < now`; (2) request: `status = open IF status = held AND holdId = H`. A check-in at the same instant is `REMOVE holds.H IF attribute_exists(holds.H)` on the same item, so exactly one of the two wins. | `services/dispatch.ts` (`sweepExpiredHolds`), `dynamo.ts` | "confirm vs sweeper race", "hold expiry: sweeper reopens the request…" |
+| One bad record in a stream batch? | `FunctionResponseTypes: [ReportBatchItemFailures]`: only failed records are returned and retried; `BisectBatchOnFunctionError` isolates poison records; after 3 tries → SQS DLQ. Already-sent records are leased `done`, so they never re-send. | `infra/template.yaml` (`NotifierFunction`), `services/notifier.ts` | `notifier.test.ts` |
+| Lambda dies between two writes? | Shelter write then request CAS is a saga: if the CAS fails, the hold is released; if the process dies in between, the ownerless hold expires and the sweeper returns the bed. | `services/dispatch.ts` (`holdForRequest`) | "compensation frees the losing bed" |
+| Quota checked before paid calls? | Yes. `consumeQuota` (an atomic conditional counter) runs before Bedrock is invoked and before an upload URL is issued; over the cap, no paid call is made. | `app.ts`, `services/intake.ts` | `voice.test.ts` "budget is used up", "caps voice notes" |
 
 ## Security
 

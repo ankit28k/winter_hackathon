@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 REGION="${AWS_REGION:-ap-south-1}"
 STACK="${STACK_NAME:-alaav-prod}"
-BEDROCK_MODEL_ID="${BEDROCK_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}"
+# BEDROCK_MODEL_ID: unset = auto-pick (in. then global.); "" = Bedrock off (rules parser only).
 
 command -v aws >/dev/null || { echo "aws CLI v2 is required"; exit 1; }
 command -v sam >/dev/null || { echo "AWS SAM CLI is required"; exit 1; }
@@ -19,14 +19,29 @@ if [[ "$LIMIT" -lt 100 ]]; then
   echo "    request an increase in Service Quotas > AWS Lambda > Concurrent executions (ask for 1000) and continue."
 fi
 PROBE_REGION="${BEDROCK_REGION:-$REGION}"
-if [[ -n "$BEDROCK_MODEL_ID" ]]; then
-  if aws bedrock-runtime converse --region "$PROBE_REGION" --model-id "$BEDROCK_MODEL_ID" \
-       --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}' >/dev/null 2>/tmp/bedrock-probe.err; then
-    echo "  ✓ Bedrock $BEDROCK_MODEL_ID answers in $PROBE_REGION"
-  else
-    echo "  ! Bedrock probe failed in $PROBE_REGION: $(tail -1 /tmp/bedrock-probe.err)"
-    echo "    The app will still work (rules parser), but fix this before recording. See docs/DEPLOYMENT.md §0.6."
+# Pick the first Claude Haiku 4.5 inference profile that answers. The India profile (in.) keeps inference inside
+# ap-south-1/ap-south-2, which matters for reports about vulnerable people; global. is the fallback.
+# This probe runs with YOUR credentials, which also completes the one-time model subscription for the account,
+# so the Lambda role's first call doesn't fail on it.
+probe() {
+  aws bedrock-runtime converse --region "$PROBE_REGION" --model-id "$1" \
+    --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}' \
+    >/dev/null 2>/tmp/bedrock-probe.err
+}
+if [[ -z "${BEDROCK_MODEL_ID+x}" ]]; then
+  BEDROCK_MODEL_ID=""
+  for candidate in in.anthropic.claude-haiku-4-5-20251001-v1:0 global.anthropic.claude-haiku-4-5-20251001-v1:0; do
+    if probe "$candidate"; then BEDROCK_MODEL_ID="$candidate"; echo "  ✓ Bedrock $candidate answers in $PROBE_REGION"; break; fi
+    echo "  ! $candidate failed in $PROBE_REGION: $(tail -1 /tmp/bedrock-probe.err)"
+  done
+  if [[ -z "$BEDROCK_MODEL_ID" ]]; then
+    BEDROCK_MODEL_ID="in.anthropic.claude-haiku-4-5-20251001-v1:0"
+    echo "    No profile answered. Deploying with $BEDROCK_MODEL_ID anyway: intake will use the rules parser and"
+    echo "    show the reason until access works (see docs/DEPLOYMENT.md §0.6). Re-run deploy.sh after fixing it."
   fi
+elif [[ -n "$BEDROCK_MODEL_ID" ]]; then
+  probe "$BEDROCK_MODEL_ID" && echo "  ✓ Bedrock $BEDROCK_MODEL_ID answers in $PROBE_REGION" \
+    || echo "  ! Bedrock probe failed in $PROBE_REGION: $(tail -1 /tmp/bedrock-probe.err)"
 fi
 
 echo "==> Installing and testing"

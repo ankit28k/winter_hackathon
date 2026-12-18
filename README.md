@@ -6,7 +6,7 @@
 **Winter Hacks 2026, Bharat Builds Tour × AWS Builder Center.** Theme: *make winter easier for someone.*
 
 **Live demo:** `https://<your-cloudfront-domain>` (no login, illustrative data) · **Video:** `<YouTube link>` ·
-**Write-up:** [docs/SUBMISSION_WRITEUP.md](docs/SUBMISSION_WRITEUP.md)
+**Design decisions:** [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)
 
 ![Dispatcher console: queue ranked by cold risk, map of people and shelters](docs/screenshots/1-queue-and-map.png)
 
@@ -149,9 +149,12 @@ npm run typecheck
 npm run bench       # optimiser vs first come at 50–1,000 reports
 ```
 **127 automated tests, all passing on 16 Dec 2026.** See [docs/TESTING.md](docs/TESTING.md) for what each covers and what's not
-yet tested. Design questions and answers: [docs/INTERVIEW_PREP.md](docs/INTERVIEW_PREP.md).
+yet tested.
 
 ## Deploy to AWS
+
+Alaav runs fully serverless (no EC2): one SAM template creates every resource in ap-south-1, and CloudFront provides the
+HTTPS origin that browsers require before they allow microphone recording.
 
 ```bash
 export AWS_REGION=ap-south-1
@@ -177,7 +180,7 @@ apps/web/        React + Vite dispatcher console (+ Playwright e2e)
 infra/           AWS SAM template, samconfig
 scripts/         deploy.sh, smoke.sh, teardown.sh
 data/            illustrative Delhi shelter dataset
-docs/            phase-A decisions, architecture, algorithms, API, deployment, testing, demo script, write-up
+docs/            design decisions, architecture, algorithms, API, deployment, testing, diagrams, screenshots
 ```
 
 ## Cost and abuse guards (public demo, no login)
@@ -220,6 +223,6 @@ running the code; nothing was typed in by hand.
 ## Credits
 Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Map data © OpenStreetMap contributors, tiles © CARTO.
 Mapping: Leaflet / react-leaflet. Wind chill: Environment Canada JAG-TI formula. Typeface: Hind (Indian Type Foundry).
-Problem context: reporting by Outlook India, The Quint and IDR Online (links in `docs/PHASE_A_DECISIONS.md`).
+Problem context: reporting by The Tribune, The Quint and IDR Online (links in `docs/DESIGN_DECISIONS.md`).
 
 MIT licence.
