@@ -18,6 +18,10 @@ Everything below was last run on 18 Dec 2026 on the build machine. These are rea
 
 **Total automated tests: 140 (34 core + 97 API + 9 end to end), all passing on 18 Dec 2026.**
 
+The same suite runs on GitHub Actions on every push and pull request (`.github/workflows/ci.yml`): `npm ci`, typecheck,
+unit and integration tests, both builds, `cfn-lint`, a shell syntax check, then the Playwright tests against system Chrome.
+On failure the workflow uploads the Playwright HTML report and traces.
+
 ## Failure and recovery cases covered
 * Weather API down → retry → cache → labelled fallback; UI shows "weather offline".
 * API unreachable from the browser → non-blocking alert banner; polling keeps retrying.

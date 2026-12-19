@@ -6,7 +6,12 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
   workers: 1,
+  // On CI: one retry for a slow shared runner, and an HTML report + traces that the workflow uploads on failure.
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
     baseURL: 'http://localhost:5173',
     channel: 'chrome',
     viewport: { width: 1440, height: 900 },

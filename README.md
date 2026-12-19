@@ -177,7 +177,10 @@ example responses: [docs/API.md](docs/API.md).
 
 ## Repository layout
 
+This folder is the repository root: `package.json`, `package-lock.json` and `.github/workflows/ci.yml` sit at the top.
+
 ```
+.github/         CI: typecheck, 131 unit/integration tests, builds, cfn-lint, 9 Playwright tests on every push
 packages/core/   risk model, min-cost flow, matcher, explanations + what-if, intake parser, synthetic data (+ tests, benchmark)
 apps/api/        Lambda handlers (api, sweeper, notifier), router, DynamoDB + memory stores, voice, intake,
                  shelter CSV importer (+ tests against dynalite)

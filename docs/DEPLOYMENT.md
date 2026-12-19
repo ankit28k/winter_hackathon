@@ -41,7 +41,7 @@ command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes 
 ## 1. Deploy everything
 
 ```bash
-git clone https://github.com/<you>/alaav && cd alaav
+git clone https://github.com/<you>/<repo> && cd <repo>    # the repo root holds package.json
 export AWS_REGION=ap-south-1            # and AWS_PROFILE=<your profile> if you use SSO
 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
 ```
