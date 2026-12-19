@@ -20,7 +20,13 @@ export default defineConfig({
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   webServer: [
-    { command: 'npm run start -w @alaav/api', cwd: '../..', port: 8787, reuseExistingServer: true, env: { ALAAV_QUIET_LOGS: 'true' } },
-    { command: 'npx vite --port 5173 --strictPort', port: 5173, reuseExistingServer: true },
+    {
+      command: 'npm run start -w @alaav/api', cwd: '../..', port: 8787, reuseExistingServer: !process.env.CI,
+      // Pinned clock + fixed cold-night weather: the risk scores the tests assert on must not depend on
+      // whether the machine can reach Open-Meteo or what time of day CI runs (GitHub can; live Delhi
+      // morning weather made a "critical" report merely "high").
+      env: { ALAAV_QUIET_LOGS: 'true', ALAAV_NOW: '2026-12-16T23:30:00+05:30', WEATHER_OFFLINE: 'true' },
+    },
+    { command: 'npx vite --port 5173 --strictPort', port: 5173, reuseExistingServer: !process.env.CI },
   ],
 });

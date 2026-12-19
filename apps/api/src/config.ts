@@ -13,6 +13,8 @@ export interface Config {
   /** Cost guards for public, unauthenticated routes (per hour, shared across all Lambda instances). */
   bedrockHourlyLimit: number;
   voiceHourlyLimit: number;
+  /** Skip Open-Meteo and use the labelled cold-night fallback. For reproducible tests only; never set in AWS. */
+  weatherOffline: boolean;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -26,6 +28,7 @@ export function loadConfig(env = process.env): Config {
     demoMode: (env.DEMO_MODE ?? 'true') === 'true',
     bedrockHourlyLimit: Number(env.BEDROCK_HOURLY_LIMIT ?? 120),
     voiceHourlyLimit: Number(env.VOICE_HOURLY_LIMIT ?? 20),
+    weatherOffline: env.WEATHER_OFFLINE === 'true',
   };
 }
 

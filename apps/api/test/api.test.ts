@@ -306,3 +306,11 @@ describe('demo clock', () => {
     expect(Math.abs(demoClock({ ALAAV_NOW: 'nope' })().getTime() - Date.now())).toBeLessThan(1000);
   });
 });
+
+describe('config', () => {
+  it('uses live weather unless WEATHER_OFFLINE=true (a test-only switch the SAM template never sets)', () => {
+    expect(loadConfig({}).weatherOffline).toBe(false);
+    expect(loadConfig({ WEATHER_OFFLINE: 'false' }).weatherOffline).toBe(false);
+    expect(loadConfig({ WEATHER_OFFLINE: 'true' }).weatherOffline).toBe(true);
+  });
+});

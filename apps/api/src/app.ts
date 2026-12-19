@@ -6,7 +6,7 @@ import { log } from './logger.js';
 import { buildPlan, commitPlan, holdForRequest, holdIdFor, sweepExpiredHolds, withFreshRisk } from './services/dispatch.js';
 import { resetDemo } from './services/demo.js';
 import { parseFieldReport } from './services/intake.js';
-import { getWeather } from './services/weather.js';
+import { fallbackWeather, getWeather } from './services/weather.js';
 import type { Store } from './store/types.js';
 import { AUDIO_TYPES, awsVoiceBackend, MAX_VOICE_BYTES, VOICE_ID, voiceKeys, voiceStatus, type VoiceBackend } from './services/voice.js';
 import { metric } from './logger.js';
@@ -53,7 +53,7 @@ export function defaultDeps(): AppDeps {
     store: getStore(),
     config,
     now,
-    weather: () => getWeather(config.weatherLat, config.weatherLng, now()),
+    weather: async () => (config.weatherOffline ? fallbackWeather(now()) : getWeather(config.weatherLat, config.weatherLng, now())),
     voice: process.env.VOICE_BUCKET ? awsVoiceBackend(process.env.VOICE_BUCKET) : null,
   };
 }

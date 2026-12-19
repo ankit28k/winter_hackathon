@@ -148,12 +148,12 @@ Optional: `cp apps/api/.env.example apps/api/.env` and set `BEDROCK_MODEL_ID` pl
 ## Tests
 
 ```bash
-npm test            # 131 unit/integration tests (core + API on in-memory AND DynamoDB emulator)
+npm test            # 132 unit/integration tests (core + API on in-memory AND DynamoDB emulator)
 npm run test:e2e    # 9 Playwright browser tests (uses your installed Chrome and its fake microphone)
 npm run typecheck
 npm run bench       # optimiser vs first come at 50–1,000 reports
 ```
-**140 automated tests, all passing on 18 Dec 2026.** See [docs/TESTING.md](docs/TESTING.md) for what each covers and what's not
+**141 automated tests, all passing on 19 Dec 2026, locally and on GitHub Actions.** See [docs/TESTING.md](docs/TESTING.md) for what each covers and what's not
 yet tested.
 
 ## Deploy to AWS
@@ -180,7 +180,7 @@ example responses: [docs/API.md](docs/API.md).
 This folder is the repository root: `package.json`, `package-lock.json` and `.github/workflows/ci.yml` sit at the top.
 
 ```
-.github/         CI: typecheck, 131 unit/integration tests, builds, cfn-lint, 9 Playwright tests on every push
+.github/         CI: typecheck, 132 unit/integration tests, builds, cfn-lint, 9 Playwright tests on every push
 packages/core/   risk model, min-cost flow, matcher, explanations + what-if, intake parser, synthetic data (+ tests, benchmark)
 apps/api/        Lambda handlers (api, sweeper, notifier), router, DynamoDB + memory stores, voice, intake,
                  shelter CSV importer (+ tests against dynalite)
