@@ -268,3 +268,14 @@ select { background: var(--ink); border: 1px solid var(--line); border-radius: v
 .voice-steps li.done::before { background: var(--ok); border-color: var(--ok); }
 .voice-steps li.now { color: var(--text); }
 .voice-steps li.now::before { background: var(--amber); border-color: var(--amber); }
+
+.scenario {
+  display: grid;
+  gap: .45rem;
+  margin-bottom: 1rem;
+  padding: .8rem;
+  background: rgba(56, 189, 248, .09);
+  border: 1px solid rgba(56, 189, 248, .45);
+  border-radius: .7rem;
+}
+.scenario small { line-height: 1.45; }

@@ -74,6 +74,7 @@ export interface WhatIf {
   moved: { requestId: string; from: string; to: string; extraMinutes: number }[];
 }
 export interface Plan {
+  coldWave?: boolean;
   planId: string;
   computedAt: string;
   weather: WeatherSnapshot;
@@ -147,8 +148,8 @@ export const api = {
   arrive: (id: string) => call<RescueRequest>('POST', `/requests/${id}/arrive`),
   release: (id: string) => call<RescueRequest>('POST', `/requests/${id}/release`),
   decline: (id: string) => call<RescueRequest>('POST', `/requests/${id}/decline`),
-  plan: (closedShelterIds?: string[]) =>
-    call<Plan>('POST', '/allocations/plan', closedShelterIds?.length ? { closedShelterIds } : {}),
+  plan: (closedShelterIds?: string[], coldWave = false) =>
+    call<Plan>('POST', '/allocations/plan', { closedShelterIds, coldWave: coldWave || undefined }),
   commit: (planId: string, assignments: { requestId: string; shelterId: string }[]) =>
     call<{ held: number; conflicts: number; outcomes: HoldOutcome[] }>('POST', '/allocations/commit', {
       planId,

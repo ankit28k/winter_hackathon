@@ -131,7 +131,7 @@ The browser then `POST`s a multipart form with every field plus `file` to `uploa
 different type. Accepted types: webm, ogg, mp4, mpeg, wav. Without a voice bucket (local dev) the voice routes return
 `501 VOICE_DISABLED`; over the hourly cap they return `429 VOICE_QUOTA`.
 
-`POST /intake/voice/:id/transcribe` → `202 { "id": "…", "status": "processing" }`. Calling it again is harmless.
+`POST /intake/voice/:id/transcribe` → `202 { "id": "…", "status": "processing" }`. Retries use the same job name and consume start-attempt quota.
 
 `GET /intake/voice/:id`:
 ```json
@@ -190,3 +190,7 @@ free, or above capacity once current holds are counted. It uses optimistic concu
             "family": { "capacity": 118, "free": 6, "held": 0 } },
   "requests": { "open": 34, "held": 1, "sheltered": 0, "declined": 0, "cancelled": 0 } }
 ```
+
+## Simulation and capacity
+
+POST /allocations/plan accepts `{"coldWave":true}` in demo mode, optionally with closedShelterIds. The response uses manual weather (3°C, 9 km/h, 8 h until sunrise), coldWave=true and a SIM- plan ID. Commits reject this prefix. This is a UI safety guard, not proof of plan origin. The API accepts caller-provided assignments and validates holds individually. Group sizes above one require family rooms. Manual holds enforce the same size and accessibility constraints as the planner. Hold IDs include the report and shelter as well as the retry key. Start attempts and voice presigns have independent hourly counters. A failed transcription start returns 502 TRANSCRIBE_START_FAILED.

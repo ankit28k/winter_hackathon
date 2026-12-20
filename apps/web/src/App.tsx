@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RescueRequest, Shelter, WeatherSnapshot } from '@alaav/core';
-import { windChillC } from '@alaav/core';
+import { assessRisk, windChillC } from '@alaav/core';
 import { api, lastServedBy, type AuditEvent, type Plan, type Stats } from './api';
 import { clockIST } from './format';
 import { MapView } from './components/MapView';
@@ -25,6 +25,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [planView, setPlanView] = useState<PlanView>('optimal');
+  const [demo, setDemo] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
@@ -57,6 +58,7 @@ export default function App() {
     api.health().then(
       (h) => {
         setVoiceEnabled(h.features.voice);
+        setDemo(h.features.demo);
         const rtt = Date.now() - sent;
         offset.current = new Date(h.time).getTime() + rtt / 2 - Date.now();
         setNow(Date.now() + offset.current);
@@ -87,10 +89,10 @@ export default function App() {
     setMobile('panel');
   };
 
-  const runPlan = async (closed?: string[]) => {
+  const runPlan = async (closed?: string[], coldWave = false) => {
     setPlanning(true);
     try {
-      const p = await api.plan(closed);
+      const p = await api.plan(closed, coldWave);
       setPlan(p);
       setPlanView(closed?.length ? 'whatif' : 'optimal');
     } catch (e) {
@@ -105,6 +107,12 @@ export default function App() {
     panel === 'plan' && plan
       ? (planView === 'whatif' && plan.whatIf ? plan.whatIf.plan : planView === 'greedy' ? plan.greedy : plan.optimal).assignments
       : [];
+  // Keep the queue and weather header on actual observations during a preview.
+  const planRequests = useMemo(() => {
+    if (!plan?.coldWave || panel !== 'plan') return requests;
+    return requests.map((r) => r.status === 'open'
+      ? { ...r, risk: assessRisk(r.flags, plan.weather, new Date(plan.computedAt)) } : r);
+  }, [requests, plan, panel]);
   const focus = useMemo(() => (panel === 'request' && selected ? selected.location : null), [panel, selected?.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = requests.filter((r) => r.status === 'open');
   const critical = waiting.filter((r) => r.risk.band === 'CRITICAL').length;
@@ -144,7 +152,7 @@ export default function App() {
               {weather.source === 'fallback' ? (
                 <span className="warn">weather offline, using cold-night default</span>
               ) : (
-                <span>live from Open-Meteo, as of {clockIST(weather.observedAt)}</span>
+                <span>{weather.source === 'cache' ? 'cached' : 'live'} from Open-Meteo, as of {clockIST(weather.observedAt)}</span>
               )}
             </>
           ) : (
@@ -216,7 +224,7 @@ export default function App() {
         <section className="col-map">
           <MapView
             shelters={shelters}
-            requests={requests}
+            requests={planRequests}
             selectedId={selectedId}
             onSelect={select}
             lines={lines}
@@ -252,10 +260,11 @@ export default function App() {
           {panel === 'plan' && (
             <PlanPanel
               key={plan?.planId ?? 'none'}
+              demo={demo}
               plan={plan}
               view={planView}
               setView={setPlanView}
-              requests={requests}
+              requests={planRequests}
               shelters={shelters}
               onPlan={runPlan}
               planning={planning}

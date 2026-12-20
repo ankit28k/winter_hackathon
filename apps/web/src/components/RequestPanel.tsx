@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { travelMinutes, type RescueRequest, type Shelter } from '@alaav/core';
+import { isCompatible, travelMinutes, type RescueRequest, type Shelter } from '@alaav/core';
 import { api, ApiFailure, newKey } from '../api';
 import { BAND_COLOR, BAND_LABEL, CATEGORY_LABEL, bedsFree, vanMinutes, FLAG_LABEL, STATUS_LABEL, clockIST, countdown, personSummary } from '../format';
 
@@ -16,12 +16,11 @@ export function RequestPanel({ request: r, shelters, now, onChanged, onError }: 
   const options = useMemo(
     () =>
       shelters
-        .filter((s) => s.capacity[r.category] > 0)
+        .filter((s) => isCompatible(r, s))
         .map((s) => ({
           s,
           minutes: travelMinutes(r.location, s.location),
           free: s.available[r.category],
-          blocked: r.flags.wheelchair && !s.wheelchairAccessible,
         }))
         .sort((a, b) => a.minutes - b.minutes)
         .slice(0, 8),
@@ -119,19 +118,18 @@ export function RequestPanel({ request: r, shelters, now, onChanged, onError }: 
         <>
           <h3>Hold a bed</h3>
           <ul className="shelter-options">
-            {options.map(({ s, minutes, free, blocked }) => (
+            {options.map(({ s, minutes, free }) => (
               <li key={s.shelterId}>
                 <div>
                   <span className="o-name">{s.name.replace('Rain Basera – ', '')}</span>
                   <span className="o-sub">
                     {vanMinutes(minutes)} by van (est.), {bedsFree(free, r.category)}
                     {s.medicalDesk ? ', medical desk' : ''}
-                    {blocked ? ', no wheelchair access' : ''}
                   </span>
                 </div>
                 <button
                   className="btn small"
-                  disabled={!!busy || free === 0 || blocked}
+                  disabled={!!busy || free === 0}
                   onClick={() => run(s.shelterId, () => api.hold(r.requestId, s.shelterId, newKey()), `Bed held at ${s.name.replace('Rain Basera – ', '')}`)}
                 >
                   {busy === s.shelterId ? 'Holding…' : free === 0 ? 'Full' : 'Hold bed'}

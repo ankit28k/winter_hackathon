@@ -6,7 +6,9 @@ Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd) (SVG: [`archite
 The hold, check-in and sweeper steps are drawn in [`diagrams/hold-sequence.png`](diagrams/hold-sequence.png), and the
 allocation graph in [`diagrams/mcf-graph.png`](diagrams/mcf-graph.png).
 
-Everything runs in one SAM stack in ap-south-1: CloudFront → S3 (web) and API Gateway → three Lambdas (`api`,
+[Live console](https://d3pcplk2fhq08z.cloudfront.net) · SAM stack `alaav-prod` in Sydney (`ap-southeast-2`). The sandbox organization SCP blocked Anthropic onboarding (bedrock:PutUseCaseForModelAccess), so the deployment uses Amazon Nova Lite via Bedrock Converse. The profile `apac.amazon.nova-lite-v1:0` can route requests within APAC.
+
+Global CloudFront serves private S3 web assets and forwards /api/* to HTTP API. The regional stack includes three Lambdas (`api`,
 `sweeper` on an EventBridge minute schedule, `notifier` on the Requests stream), three DynamoDB tables, an S3 bucket for
 voice notes, Transcribe, Bedrock, SNS, SQS (dead letters) and CloudWatch. There is no EC2, VPC or RDS.
 
@@ -99,14 +101,14 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 | Plan | `Scan` Shelters (about 200 items) + `Query` open requests | about 30 RCU |
 | Tonight's feed | `Query` Events `day = today` desc, limit 25 | 1 query |
 | Sweeper | `Scan` Shelters + `Query` held requests, then conditional updates only where something is inconsistent | O(shelters + held) per minute |
-| Notify a caretaker | Stream record (filtered server-side to `open → held`) → conditional `PutItem` lease → `GetItem` shelter → SNS publish → mark lease done | 4 calls per hold |
+| Notify a caretaker | Stream filter → lease → quota → read shelter → publish → mark done → audit | Variable on retry |
 
 ## Concurrency and failure handling
 
 | Scenario | What happens | Where it's tested |
 |---|---|---|
 | 100 dispatchers race for 7 beds | Exactly 7 conditional writes succeed; the rest get `NO_BEDS` | `store.contract.test.ts` (memory + dynalite), Playwright, `smoke.sh` on AWS |
-| Client retries a hold (timeout, double-click) | Same `Idempotency-Key` → same `holdId` → `attribute_not_exists(holds.#h)` fails → existing hold returned (`replayed: true`) | contract + API tests |
+| Client retries a hold (timeout, double-click) | Same report, shelter and `Idempotency-Key` → same `holdId` → `attribute_not_exists(holds.#h)` fails → existing hold returned (`replayed: true`) | contract + API tests |
 | Same request held at two shelters at once | Both shelter writes may succeed; only one request CAS `open→held` wins; the loser **compensates** by releasing its hold | API test "compensation frees the losing bed" |
 | Lambda dies between the shelter write and the request write | No report points at the hold. After a 60 s grace the sweeper releases it as an orphan (it doesn't wait the full 10 min) | `sweeper.test.ts` "API died between the two writes…" |
 | Sweeper returns a bed, then crashes (or is throttled) before reopening the report | The report is left `held` with no hold behind it. The next sweep finds it and reopens it; the bed is not returned twice, because the hold is already gone | `sweeper.test.ts` "sweep returned the bed but crashed…" |
@@ -116,9 +118,9 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 | Shelter staff report walk-ins while holds are being placed | Optimistic concurrency on `version` with bounded retries and jittered backoff | "adjustAvailable … concurrent" test |
 | Stale plan committed | Holds are authoritative and plans are advisory: commit returns `REQUEST_NOT_OPEN`/`NO_BEDS` per row, and the UI offers to plan again | "stale plans conflict" test |
 | Stream record delivered twice (normal for Streams; also on batch retry) | Notifier leases `notify#holdId` with a conditional put and marks it done after publishing; the second delivery finds it done and skips | `notifier.test.ts` (memory + dynalite) |
-| Notifier crashes after taking the lease, before or after publishing | The lease expires after 20 s and the redelivered record takes it over and sends: no lost email, at worst one duplicate (at-least-once by design: exactly-once delivery to an inbox is impossible, and a duplicate "someone is coming" email is the safe failure) | "crash after taking the lease" test |
+| Crash around publish | A 20-second pending lease can be taken over. A crash after publish can duplicate a notification. Retry exhaustion or quota can prevent delivery. | notifier tests |
 | Someone scripts the paid endpoints | Throttling, plus hourly quotas → rules fallback / 429 / skipped email; kill switch in DEPLOYMENT.md §4b | quota tests |
-| SNS publish fails for one record in a batch | The claim is released, only that record is returned in `batchItemFailures`, Lambda retries it; after 3 tries → SQS DLQ + alarm | `notifier.test.ts` |
+| SNS publish fails | Release lease and return failed sequence number. Three configured retries, SQS failure destination and alarm. | notifier tests |
 | Voice transcription retried, slow or failed | Job name = voice-note id, so a retried start is a no-op (`ConflictException` ignored); the UI polls for up to 2 min, then asks the team to type; a FAILED job's reason is shown | `voice.test.ts`, Playwright voice test |
 | Open-Meteo down | 2.5 s timeout → 1 retry → stale cache → labelled fallback; the UI shows "weather offline". The 15-minute cache lives in each warm Lambda container, so it is not shared: a cold container fetches again. Fine at this volume (a few calls an hour) | weather tests |
 | Bedrock throttled, unavailable or returns bad output | zod validation fails → rules parser; `BedrockIntakeFallback` metric | intake code path |
@@ -134,13 +136,13 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 | Does the sweeper update both tables? | Yes, in three conditional passes. (1) Expired hold: `REMOVE holds.H, available += 1 IF holds.H.expiresAtMs < now`, then `status = open IF status = held AND holdId = H`. (2) Orphan hold (older than 60 s, no report points at it): release. (3) Report `held` past its expiry with no hold behind it: `sheltered` if `confirmed.H` exists, else `open`. A check-in at the same instant is `REMOVE holds.H IF attribute_exists(holds.H)` on the same item, so exactly one of check-in and reclaim wins. | `services/dispatch.ts` (`sweepExpiredHolds`), `dynamo.ts` | `sweeper.test.ts` (12 tests, memory + dynalite), "confirm vs sweeper race" |
 | Is the sweeper idempotent? Can it fail halfway? | Every write is conditional on the state it repairs, so running it twice, or two sweepers at once, changes nothing the second time. Each step has its own `try/catch`: a throttled step is counted in `SweepErrors` and retried on the next tick, and the other steps still run. An alarm fires if `SweepErrors` stays at 5 or more for 10 minutes. | `dispatch.ts`, `infra/template.yaml` (`SweepErrorsAlarm`) | "a throttled shelter does not stop the sweep of the others" |
 | Why not one `TransactWriteItems` across both tables? | A transaction would make the two writes atomic, but every hold would then conflict with every other hold on the same shelter item (`TransactionCanceledException` with `TransactionConflict`), which is exactly the 50-dispatcher race. The single-item conditional write keeps the race exact and cheap; the saga (compensate on failure) plus the reconciling sweeper covers the gap between the two writes. | `dispatch.ts` (`holdForRequest`) | race tests, sweeper tests |
-| One bad record in a stream batch? | `FunctionResponseTypes: [ReportBatchItemFailures]`: only failed records are returned and retried; `BisectBatchOnFunctionError` isolates poison records; after 3 tries → SQS DLQ. Already-sent records are leased `done`, so they never re-send. | `infra/template.yaml` (`NotifierFunction`), `services/notifier.ts` | `notifier.test.ts` |
+| One bad record in a stream batch? | ReportBatchItemFailures checkpoints at the earliest failure. Later records can replay. Done leases suppress repeat publishes. | infra/template.yaml and services/notifier.ts | notifier.test.ts |
 | Lambda dies between two writes? | Shelter write then request CAS is a saga: if the CAS fails, the hold is released; if the process dies in between, the sweeper releases the ownerless hold after 60 s. | `services/dispatch.ts` (`holdForRequest`) | "compensation frees the losing bed" |
 | Quota checked before paid calls? | Yes. `consumeQuota` (an atomic conditional counter) runs before Bedrock is invoked and before an upload URL is issued; over the cap, no paid call is made. | `app.ts`, `services/intake.ts` | `voice.test.ts` "budget is used up", "caps voice notes" |
 
 ## Security
 
-* **IAM:** each Lambda gets CRUD only on its three tables, and Bedrock `InvokeModel` only for Claude Haiku 4.5 ARNs. There are no wildcard admin policies.
+* **IAM** scopes DynamoDB access to stack tables. The API role allows Nova and Claude Haiku 4.5 profiles and foundation models, plus Transcribe start/get on wildcard resources. Further narrow permissions for production.
 * **S3:** fully private with Block Public Access, read only by CloudFront through Origin Access Control, and SSE enabled.
 * **Input:** zod strict schemas (unknown fields rejected), a 64 KB body cap, length limits on every string, and enum-validated status filters.
 * **Abuse:** API Gateway throttling (20 rps, burst 60). Direct holds are only allowed on `RACE-` sandbox shelters, and demo endpoints can be switched off with `DemoMode=false`.
@@ -149,6 +151,6 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
   control is the presigned POST policy (one key, one content type, ≤ 2 MB, 5 minutes), not the origin; pinning the origin to
   the CloudFront domain would create a circular reference in the template (the distribution depends on the bucket). For
   production, set the allowed origin after the first deploy.
-* **Secrets:** none. Weather needs no key; Bedrock uses the Lambda role. `.env` files are git-ignored and only `.env.example` ships.
-* **Privacy:** no names or phone numbers are collected, only an approximate location and a landmark. Events expire after 30 days. Voice notes and transcripts are deleted by an S3 lifecycle rule after 1 day; the presigned upload URL is valid for 5 minutes and only for one object key. The caretaker topic is encrypted with the AWS-managed SNS key.
+* **Keys** use the Lambda role for AWS and a public, domain-restricted CARTO browser key for map tiles. Keep values out of Git.
+* **Privacy** requires illustrative data only. Text, pins, recordings and transcripts may identify people. S3 lifecycle expiration starts after one day. Configure access control and retention before operational use.
 * **Known gap:** there is no authentication on dispatcher actions, so judges can try the product without signing in. For production, put Cognito (or IAM Identity Center for staff) in front of every non-GET route. See README → Known limitations.

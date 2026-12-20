@@ -64,6 +64,35 @@ describe.each(backends)('HTTP API on %s', (_name, factory) => {
     await resetDemo(app.store, clock, weather);
   });
 
+  it('previews a cold wave without writes or commit and preserves the forecast', async () => {
+    const before = (await app.call('GET', '/weather')).body;
+    const plan = (await app.call('POST', '/allocations/plan', { coldWave: true })).body;
+    expect(plan.weather).toMatchObject({ source: 'manual', overnightMinC: 3 });
+    expect(plan.optimal.metrics.criticalPeopleServed).toBeGreaterThan(plan.greedy.metrics.criticalPeopleServed);
+    const { requestId, shelterId } = plan.optimal.assignments[0];
+    expect((await app.call('POST', '/allocations/commit', { planId: plan.planId, assignments: [{ requestId, shelterId }] })).status).toBe(400);
+    expect((await app.call('GET', '/weather')).body).toEqual(before);
+    expect((await store.getRequest(requestId))?.status).toBe('open');
+  });
+
+  it('checks room size at hold time and refuses groups in a single bed', async () => {
+    expect((await app.call('POST', '/requests', { ...newReport, groupSize: 3 })).status).toBe(400);
+    const r = await app.call('POST', '/requests', { ...newReport, category: 'family', groupSize: 12 });
+    const res = await app.call('POST', '/requests/' + r.body.requestId + '/hold', { shelterId: 'DL005' });
+    expect(res.body.error.code).toBe('INCOMPATIBLE');
+  });
+
+  it('scopes reused keys to the report and shelter', async () => {
+    const h = { 'idempotency-key': 'one-dispatcher-key' };
+    for (let i = 0; i < 2; i++) {
+      const r = await app.call('POST', '/requests', newReport);
+      const path = '/requests/' + r.body.requestId + '/hold';
+      expect((await app.call('POST', path, { shelterId: 'DL008' }, h)).status).toBe(201);
+      expect((await app.call('POST', path, { shelterId: 'DL001' }, h)).status).toBe(409);
+    }
+    expect((await store.getShelter('DL008'))?.available.men).toBe(0);
+  });
+
   it('health, 404 and 405', async () => {
     expect((await app.call('GET', '/health')).status).toBe(200);
     expect((await app.call('GET', '/nope')).body.error.code).toBe('NOT_FOUND');

@@ -28,7 +28,7 @@ const TOOL_SCHEMA = {
   properties: {
     category: { type: 'string', enum: ['men', 'women', 'family'], description: 'family if any child or group travelling together' },
     groupSize: { type: 'integer', minimum: 1, maximum: 12 },
-    approxAge: { type: ['integer', 'null'], description: 'age of the main person if stated or clearly implied' },
+    approxAge: { type: 'integer', minimum: 0, maximum: 110, description: 'omit unless the main person’s age is stated' },
     landmark: { type: 'string', description: 'place/landmark mentioned, verbatim, else empty' },
     flags: {
       type: 'object',
@@ -69,13 +69,16 @@ const realConverse =
       }),
       { abortSignal: AbortSignal.timeout(6000) },
     );
-    return res.output?.message?.content?.find((c) => c.toolUse)?.toolUse?.input;
+    const calls = res.output?.message?.content?.filter((c) => c.toolUse) ?? [];
+    const call = calls[0]?.toolUse;
+    if (calls.length !== 1 || call?.name !== 'record_intake') throw new Error('Invalid intake tool response');
+    return call.input;
   };
 
 const yesNo = (b: boolean) => (b ? 'yes' : 'no');
 
 /**
- * Bedrock (Claude via Converse + forced tool use) is the primary reader of messy field reports, validated
+ * Bedrock (Nova Lite via Converse + forced tool use) is the primary reader of messy field reports, validated
  * with zod. The deterministic rules parser runs alongside it:
  *  - as the fallback when Bedrock is not configured, over its hourly budget, slow, failing or returns junk
  *    (and the fallback reason is returned, never silent);
@@ -98,10 +101,11 @@ export async function parseFieldReport(text: string, modelId: string | null, reg
     for (const k of Object.keys(flags) as (keyof typeof flags)[]) {
       if (flags[k] !== rules.flags[k]) disagreements.push({ field: k, rules: yesNo(rules.flags[k]), bedrock: yesNo(flags[k]) });
     }
-    if (parsed.category !== rules.category) disagreements.push({ field: 'category', rules: rules.category, bedrock: parsed.category });
+    const category = parsed.groupSize > 1 ? 'family' : parsed.category;
+    if (category !== rules.category) disagreements.push({ field: 'category', rules: rules.category, bedrock: category });
     if (disagreements.length) metric('IntakeDisagreements', disagreements.length);
     return {
-      category: parsed.category,
+      category,
       groupSize: parsed.groupSize,
       approxAge: parsed.approxAge ?? rules.approxAge,
       flags,
@@ -116,7 +120,7 @@ export async function parseFieldReport(text: string, modelId: string | null, reg
       ? (e as { name: string }).name
       : 'InvalidModelOutput';
     metric('BedrockIntakeFallback', 1, 'Count', { Reason: reason });
-    log('warn', 'bedrock intake failed, using rules', { error: String(e), reason, modelId });
+    log('warn', 'bedrock intake failed, using rules', { reason, modelId });
     return { ...rules, fallbackReason: reason };
   }
 }

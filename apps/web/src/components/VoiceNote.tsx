@@ -53,14 +53,19 @@ export function VoiceNote({
   const supported = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && pickMime() !== '';
 
   const start = async () => {
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (cancelled.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       const rec = new MediaRecorder(stream, { mimeType: pickMime() });
       chunks.current = [];
       rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
       rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        void send(new Blob(chunks.current, { type: rec.mimeType }));
+        rec.stream.getTracks().forEach((t) => t.stop());
+        if (!cancelled.current) void send(new Blob(chunks.current, { type: rec.mimeType }));
       };
       recorder.current = rec;
       rec.start();
@@ -72,7 +77,8 @@ export function VoiceNote({
         if (s >= MAX_SECONDS) stop();
       }, 1000);
     } catch {
-      setState({ kind: 'error', message: 'Microphone access was blocked. Allow it in the browser’s site settings, or type the report.' });
+      stream?.getTracks().forEach((track) => track.stop());
+      setState({ kind: 'error', message: 'Microphone unavailable. Allow it in the browser’s site settings, or type the report.' });
     }
   };
 
@@ -89,12 +95,14 @@ export function VoiceNote({
     try {
       setState({ kind: 'uploading' });
       const up = await api.voiceUpload(blob.type);
+      if (cancelled.current) return;
       if (blob.size > up.maxBytes) throw new Error('That recording is too large. Keep voice notes under 30 seconds.');
       // Presigned POST: S3 checks the size range and content type itself, so the URL can't be reused for big files.
       const form = new FormData();
       Object.entries(up.upload.fields).forEach(([k, v]) => form.append(k, v));
       form.append('file', blob);
       const post = await fetch(up.upload.url, { method: 'POST', body: form });
+      if (cancelled.current) return;
       if (!post.ok) throw new Error(`Upload failed (${post.status}). Try again.`);
       await api.voiceTranscribe(up.id);
       const t0 = Date.now();
@@ -104,11 +112,14 @@ export function VoiceNote({
         setState({ kind: 'transcribing', seconds: secs });
         if (secs > 120) throw new Error('Transcription is taking too long. Type the report instead.');
         await new Promise((r) => setTimeout(r, 2000));
+        if (cancelled.current) return;
         const res = await api.voiceStatus(up.id);
+        if (cancelled.current) return;
         if (res.status === 'failed') throw new Error(res.reason);
         if (res.status === 'done') {
           setState({ kind: 'reading' });
           const intake = await api.parse(res.transcript);
+          if (cancelled.current) return;
           const lang = res.languageCode ? LANGUAGE[res.languageCode] ?? res.languageCode : 'detected language';
           onResult(res.transcript, intake, `Transcribed by Amazon Transcribe (${lang})${res.seconds ? ` in ${res.seconds} s` : ''}.`);
           setState({ kind: 'idle' });

@@ -146,3 +146,20 @@ test('voice note: record → S3 upload → Transcribe (mocked AWS) → Hindi tra
   await expect(page.getByLabel('Landmark')).toHaveValue('कश्मीरी गेट');
   await expect(page.getByText('Read by the built-in rules parser.')).toBeVisible(); // local API has no Bedrock
 });
+
+test('cold preview keeps the forecast, survives closure and cannot commit', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Plan beds/ }).click();
+  const temp = await page.locator('.temp').innerText();
+  await page.getByRole('button', { name: 'Simulate 3°C cold wave' }).click();
+  await expect(page.locator('.scenario')).toContainText('Simulation');
+  await expect(page.locator('.temp')).toHaveText(temp);
+  const [first, optimal] = (await page.locator('.hc-num').allInnerTexts()).map(Number);
+  expect(first).toBeGreaterThan(optimal);
+  await page.getByLabel('Shelter to close').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Re-plan without it' }).click();
+  await expect(page.locator('.callout')).toContainText('Without');
+  await expect(page.getByRole('button', { name: /^Hold / })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Return to current weather' }).click();
+  await expect(page.getByRole('button', { name: /^Hold / })).toBeVisible();
+});

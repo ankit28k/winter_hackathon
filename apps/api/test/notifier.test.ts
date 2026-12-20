@@ -128,6 +128,7 @@ describe.each(backends)('quota and lease primitives on %s', (_n, factory) => {
 
   it('consumeQuota is atomic under concurrency and resets per window', async () => {
     const t = new Date('2026-12-16T18:00:00Z');
+    expect((await store.consumeQuota('off', 0, 3600, t)).allowed).toBe(false);
     const res = await Promise.all(Array.from({ length: 25 }, () => store.consumeQuota('bedrock', 10, 3600, t)));
     expect(res.filter((r) => r.allowed)).toHaveLength(10);
     expect((await store.consumeQuota('bedrock', 10, 3600, new Date(t.getTime() + 3_600_000))).allowed).toBe(true);

@@ -10,7 +10,7 @@ import {
 import { metric } from '../logger.js';
 
 /**
- * Voice-note intake: browser records → presigned PUT to a private S3 bucket → Amazon Transcribe batch job
+ * Voice-note intake: browser records → presigned POST to a private S3 bucket → Amazon Transcribe batch job
  * (automatic language identification between Hindi and Indian English) → transcript JSON in S3 → the
  * normal Bedrock/rules intake parser. Audio and transcripts are deleted by an S3 lifecycle rule after 1 day.
  */

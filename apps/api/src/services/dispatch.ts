@@ -3,6 +3,7 @@ import {
   allocateGreedy,
   allocateOptimal,
   assessRisk,
+  isCompatible,
   type RescueRequest,
   type Shelter,
   type WeatherSnapshot,
@@ -33,7 +34,7 @@ export async function holdForRequest(
   const { requestId, shelterId } = args;
   const req = await store.getRequest(requestId);
   if (!req) return { status: 'REQUEST_NOT_FOUND', requestId, shelterId };
-  const holdId = holdIdFor(args.idempotencyKey);
+  const holdId = holdIdFor(JSON.stringify([requestId, shelterId, args.idempotencyKey]));
 
   if (req.status === 'held' && req.holdId === holdId) {
     return { status: 'HELD', requestId, shelterId, holdId, expiresAt: req.holdExpiresAt!, replayed: true };
@@ -41,7 +42,7 @@ export async function holdForRequest(
   if (req.status !== 'open') return { status: 'REQUEST_NOT_OPEN', requestId, shelterId };
 
   const shelter = await store.getShelter(shelterId);
-  if (shelter && req.flags.wheelchair && !shelter.wheelchairAccessible) return { status: 'INCOMPATIBLE', requestId, shelterId };
+  if (shelter && shelter.capacity[req.category] > 0 && !isCompatible(req, shelter)) return { status: 'INCOMPATIBLE', requestId, shelterId };
 
   const res = await store.placeHold({
     shelterId,
@@ -223,7 +224,7 @@ export async function sweepExpiredHolds(store: Store, now: Date): Promise<SweepR
       for (const h of holds.filter((x) => x.expiresAtMs >= t && t - Date.parse(x.createdAt) > ORPHAN_GRACE_MS)) {
         try {
           const req = await store.getRequest(h.requestId);
-          if (req && req.status === 'held' && req.holdId === h.holdId) continue; // healthy
+          if (req && req.status === 'held' && req.shelterId === s.shelterId && req.holdId === h.holdId) continue; // healthy
           if (await store.releaseHold(s.shelterId, h.holdId)) {
             r.orphansReleased++;
             await store.appendEvent({

@@ -1,12 +1,31 @@
-# Deployment guide (AWS, ap-south-1 Mumbai)
+# Deployment guide (AWS; this deployment: ap-southeast-2 Sydney)
 
 You should be able to follow this top to bottom without guessing. Everything is created by one SAM stack and removed by one
 command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes to create.
 
+**Where things run.** Your laptop only *deploys*: it runs the tests, bundles the code and calls the AWS CLI and SAM CLI.
+The app itself runs entirely on AWS-managed services (Lambda, API Gateway, DynamoDB, S3, CloudFront, Bedrock, Transcribe,
+SNS, SQS, EventBridge); nothing is hosted on the laptop and there is no EC2. AWS CloudShell is not needed.
+
+**Current deployment** · [https://d3pcplk2fhq08z.cloudfront.net](https://d3pcplk2fhq08z.cloudfront.net) · `alaav-prod` in Sydney (`ap-southeast-2`).
+The sandbox organization SCP blocked Anthropic onboarding (bedrock:PutUseCaseForModelAccess), so the deployment uses Amazon Nova Lite via Bedrock Converse.
+CloudFront serves global edges. The regional API calls an APAC inference profile. Avoid real personal data.
+
+**Before building** set `VITE_CARTO_API_KEY` in your shell or ignored apps/web/.env.local. Use a rotated public map key restricted to your site. Vite embeds this value. Never use an administrative key. Pass the existing alert and caretaker addresses to preserve the intended subscriptions. Deploy resets all demo requests and shelters. Smoke creates and cancels a test hold, can send mail and consumes quota.
+
+**Voice incident on 20 December.** Both browser WebM and a separate WAV upload returned 204 from S3. Starting Transcribe returned 500. Health reports configuration only. Check the original Lambda error before changing permissions.
+
+```bash
+aws logs tail /aws/lambda/alaav-prod-api --region ap-southeast-2 --since 2h --filter-pattern '"unhandled"'
+aws logs tail /aws/lambda/alaav-prod-api --region ap-southeast-2 --since 30m --filter-pattern '"Transcribe start failed"'
+```
+
+The updated API maps start failures to 502 and logs the AWS exception name and request ID. For access denials check the execution role, SCP and bucket access. For bad requests check media and language settings. For throttling inspect regional quotas. Test again with fictional speech and check the detected language, transcript, model and flags. Keep logs and account IDs private.
+
 ## 0. Account preparation (do this first, today)
 
 1. **Sign in as root once,** turn on **MFA** for root (IAM → Security credentials → Assign MFA, using an authenticator app), then stop using root.
-2. **Create an admin identity for yourself.** Either use IAM Identity Center (recommended: a user with the `AdministratorAccess` permission set, then `aws configure sso`) or create an IAM user with `AdministratorAccess`, MFA and an access key for the CLI. Never commit keys; `~/.aws/credentials` is outside the repo.
+2. Use a short-lived deploy identity with the necessary stack permissions. Keep AWS configuration outside the repository.
 3. **Check your credits:** Billing → Credits. The event page mentions up to $200 for new accounts; confirm what *your* account actually has.
 4. **Set a budget alert before deploying anything:**
    ```bash
@@ -15,34 +34,43 @@ command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes 
      --notifications-with-subscribers '[{"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":50,"ThresholdType":"PERCENTAGE"},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"you@example.com"}]}]'
    ```
    The stack also creates its own budget if you pass `ALERT_EMAIL`.
-5. **Pick the region** `ap-south-1` (Mumbai). It's closest to the users, and Lambda, DynamoDB, the HTTP API and Bedrock (through cross-Region inference profiles) are all available there.
-6. **Bedrock model access (do this first; it can need a support ticket):** open the Bedrock console in ap-south-1 → Model catalog → Anthropic Claude Haiku 4.5. If AWS asks for Anthropic's one-time use-case form, submit it. Claude Haiku 4.5 is called through an **inference profile**, not a bare model id. Alaav prefers the India profile
-   `in.anthropic.claude-haiku-4-5-20251001-v1:0`, which keeps inference in ap-south-1/ap-south-2 (sensible for reports
-   about vulnerable people), and falls back to `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic models are
-   offered through AWS Marketplace: the first call from an admin identity completes the account's subscription, which
-   `deploy.sh`'s probe does for you, so the Lambda role's first call doesn't fail on it. Bedrock charges, including for
-   Marketplace models, appear in Cost Explorer and count toward the budget. If access isn't ready in time, deploy with `BEDROCK_MODEL_ID=""`; the app falls back to the rules parser and everything else works.
-   Test it from the CLI right away:
-   ```bash
-   aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-4-5-20251001-v1:0 \
-     --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}'
-   ```
-   If this fails with an access or quota error (some new accounts start with a Bedrock quota of 0), open Service Quotas →
-   Amazon Bedrock for the model, or an AWS Support case. Meanwhile you can call Bedrock from another Region without moving
-   the stack: `BEDROCK_REGION=us-east-1 ./scripts/deploy.sh`. `deploy.sh` runs this same probe and warns you.
-6b. **Lambda concurrency:** `aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions`. Some new accounts
-   are limited to 10 concurrent executions; then the 50-request double-booking check gets throttled (the invariant still holds,
-   but you'll see "failed in transit"). Request 1,000 in Service Quotas → AWS Lambda → Concurrent executions today; it's
-   usually approved within hours. `deploy.sh` warns if the limit is below 100.
-7. **Amazon Transcribe** needs no setup; it's available in ap-south-1. Use Chrome or Edge for recording (Safari records MP4, which also works).
-8. **Tools:** Node.js 22, AWS CLI v2 (`aws --version`), AWS SAM CLI (`sam --version`) and git.
+5. Select Sydney with `export AWS_REGION=ap-southeast-2`.
+6. Set `export BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0`. The default is the same. deploy.sh tests a named tool using your CLI identity and stops on failure. The smoke test verifies the Lambda parser and returned model ID. Only an explicitly empty value selects rules. For another region verify profile support, IAM and organizational restrictions first.
+   Check Lambda concurrency with `aws lambda get-account-settings`. Low concurrency can throttle the race.
+7. Use Chrome or Edge for voice. Confirm a real transcript before demonstrating it.
+8. **Tools:** Node.js 22, npm, AWS CLI v2 (`aws --version`), AWS SAM CLI (`sam --version`), git, curl and python3
+   (`smoke.sh` uses it; macOS has it once the Xcode command-line tools are installed).
 9. **AWS Builder Center:** finish student verification for every team member. Builder Center and your AWS account are separate things.
 
 ## 1. Deploy everything
 
+### From a Mac (Apple Silicon) with `aws login`
+This is how this project is deployed. Run it in Terminal from the repository root (the folder with `package.json`):
 ```bash
-git clone https://github.com/<you>/<repo> && cd <repo>    # the repo root holds package.json
-export AWS_REGION=ap-south-1            # and AWS_PROFILE=<your profile> if you use SSO
+aws login                                # browser sign-in; skip if `aws sts get-caller-identity` already works
+aws sts get-caller-identity              # shows the account and role you will deploy with
+export AWS_REGION=ap-southeast-2         # Sydney; also set AWS_PROFILE=<name> if you logged in to a named profile
+ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
+```
+What to expect, and why it works on a Mac:
+- The first lines print the identity, Region and stack the script will use. Stop with Ctrl-C if any of them is wrong.
+- **`aws login` credentials last 15 minutes and are refreshed by the AWS CLI.** AWS notes that some tools may not read
+  them yet, and creating CloudFront takes longer than 15 minutes' worth of one credential. So when your profile is an
+  `aws login` profile, the scripts hand SAM a temporary profile that asks the AWS CLI for fresh credentials whenever
+  it needs them (`credential_process = aws configure export-credentials …`, the bridge AWS documents for this). Your
+  `~/.aws/config` is never modified; the temporary copy is deleted when the script ends. If a deploy still stops with
+  `ExpiredToken`, the stack keeps deploying on AWS. Wait until
+  `aws cloudformation describe-stacks --stack-name alaav-prod --query "Stacks[0].StackStatus"` says `…_COMPLETE`, run
+  `aws login` again, then re-run `deploy.sh` to finish the upload and the smoke test.
+- The scripts use only features of macOS's built-in bash 3.2 and BSD tools, and pass ShellCheck. The Lambda bundle is
+  plain JavaScript and the functions run on `arm64` (Graviton), so building on Apple Silicon needs no Docker or
+  cross-compilation. `package-lock.json` includes the macOS arm64 builds of esbuild and Rollup.
+- Without Bedrock access yet: `BEDROCK_MODEL_ID="" ./scripts/deploy.sh` deploys with the rules parser only.
+
+### On Linux, CI, or with static keys or SSO
+```bash
+git clone https://github.com/ankit28k/winter_hackathon.git && cd winter_hackathon
+export AWS_REGION=ap-southeast-2 BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
 ```
 `CARETAKER_EMAIL` stands in for the shelter caretakers in the demo: it receives every "bed held" email. Gmail-style
@@ -55,7 +83,7 @@ ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/
 5. Invalidates CloudFront `/index.html`.
 6. Seeds the demo night with `POST /api/demo/reset`.
 7. Runs `scripts/smoke.sh` against the live URL: a real 40-request race on DynamoDB, one real hold that must reach the
-   caretaker through Streams → notifier → SNS (you get **one** email; the test report is cancelled afterwards), and a 2.1 MB
+   notifier to SNS (check the inbox separately), and a 2.1 MB
    upload that S3 must reject. Add `SMOKE_EXPIRY=1` to also wait out a hold (about 12 minutes) and check the sweeper.
 
 The URL is printed at the end (`AppUrl`, `https://dxxxxxxxx.cloudfront.net`). **Open it in a private window** to check that
@@ -67,14 +95,15 @@ If you passed `ALERT_EMAIL`, confirm the SNS subscription email.
 ```bash
 npm ci && npm test
 npm run build -w @alaav/api
-sam deploy --template-file infra/template.yaml --stack-name alaav-prod --region ap-south-1 \
-  --resolve-s3 --capabilities CAPABILITY_IAM --parameter-overrides StageName=prod DemoMode=true
+sam deploy --template-file infra/template.yaml --stack-name alaav-prod --region ap-southeast-2 \
+  --resolve-s3 --capabilities CAPABILITY_IAM \
+  --parameter-overrides StageName=prod DemoMode=true BedrockModelId=apac.amazon.nova-lite-v1:0
 aws cloudformation describe-stacks --stack-name alaav-prod --query "Stacks[0].Outputs" --output table
 npm run build -w @alaav/web
 aws s3 sync apps/web/dist s3://<WebBucketName> --delete
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/*"
-curl -X POST https://<AppUrl>/api/demo/reset
-./scripts/smoke.sh https://<AppUrl>
+curl -X POST https://d3pcplk2fhq08z.cloudfront.net/api/demo/reset
+./scripts/smoke.sh https://d3pcplk2fhq08z.cloudfront.net
 ```
 
 ## 2. What gets created
@@ -95,7 +124,7 @@ curl -X POST https://<AppUrl>/api/demo/reset
 | `MonthlyBudget` | Cost guardrail | $10/month, emails at 50% actual and 100% forecast |
 
 **IAM (least privilege):** each function gets DynamoDB access scoped to the tables it uses. The API function also gets
-`bedrock:InvokeModel` limited to Claude Haiku 4.5, S3 CRUD on the voice bucket only, and `transcribe:StartTranscriptionJob` /
+`bedrock:InvokeModel` scoped to Nova and Haiku 4.5, S3 CRUD on the voice bucket, and `transcribe:StartTranscriptionJob` /
 `GetTranscriptionJob` (Transcribe has no resource-level permissions for these, so `Resource: *`). The notifier can publish
 to the caretaker topic only and send to its own DLQ. No `*:*` anywhere.
 
@@ -125,8 +154,8 @@ the distribution, and point a Route 53 or registrar CNAME at the CloudFront doma
 ## 3. Verify, observe and debug
 
 ```bash
-./scripts/smoke.sh https://<AppUrl>                                # health, plan, Streams→SNS, upload limit, live race
-SMOKE_EXPIRY=1 ./scripts/smoke.sh https://<AppUrl>                 # + hold expiry and sweeper (~12 min)
+./scripts/smoke.sh https://d3pcplk2fhq08z.cloudfront.net                                # health, plan, Streams→SNS, upload limit, live race
+SMOKE_EXPIRY=1 ./scripts/smoke.sh https://d3pcplk2fhq08z.cloudfront.net                 # + hold expiry and sweeper (~12 min)
 sam logs --stack-name alaav-prod --name ApiFunction --tail         # live logs
 aws logs tail /aws/lambda/alaav-prod-sweeper --since 10m           # sweeper runs every minute
 aws dynamodb get-item --table-name <SheltersTableName> --key '{"shelterId":{"S":"DL001"}}'   # see holds on the item
@@ -142,9 +171,9 @@ Health check: `GET /api/health` → `{"ok":true,"features":{"voice":true,"bedroc
 1. *Voice:* open the app → New report → Record voice note → say *"Ek buzurg aadmi Kashmere Gate ke paas, kambal nahi hai"* →
    Stop and send. The transcript and "Transcribed by Amazon Transcribe (Hindi) in N s" should appear within about 10–30 s.
    Debug with `aws transcribe list-transcription-jobs --max-results 5` and `aws logs tail /aws/lambda/alaav-prod-api`.
-2. *Caretaker email:* `smoke.sh` already checks that the notifier published. Confirm the inbox has exactly **one**
-   "Alaav: bed held at …" email for the smoke-test hold (the lease stops duplicates), and the activity feed shows
-   "Shelter caretaker notified". Debug with `aws logs tail /aws/lambda/alaav-prod-notifier` and the `NotifierDLQ` depth.
+2. *Caretaker email.* Check the incoming hold reference and compare with the activity feed. Duplicates are possible.
+   SNS acceptance does not prove delivery. Look for
+   “SNS accepted the caretaker notification”. Inspect notifier logs and the failure queue if missing.
 
 **SMS instead of email:** SNS can send SMS, but delivery to Indian numbers needs a DLT-registered entity and template with
 an Indian telecom operator, and new accounts start in the SMS sandbox (verified numbers only). For the hackathon, email
@@ -152,7 +181,7 @@ shows the same pipeline.
 
 ## 4. Cost estimate (hackathon usage)
 
-These are approximate list prices. Check them in the AWS Pricing Calculator for ap-south-1 before relying on them.
+These are approximate list prices. Check them in the AWS Pricing Calculator for your Region (prices in Sydney and Mumbai differ) before relying on them.
 
 | Item | Usage for 4 days of dev + judging | Approximate cost |
 |---|---|---|
@@ -162,7 +191,7 @@ These are approximate list prices. Check them in the AWS Pricing Calculator for 
 | DynamoDB on-demand | ~200k writes and reads | < $0.50 |
 | CloudFront + S3 | < 5 GB transfer | free tier (1 TB/month CloudFront) |
 | CloudWatch logs and dashboard | < 1 GB logs, 1 dashboard | ~$0–3 (3 dashboards free) |
-| Bedrock Haiku 4.5 | ~1,000 parses × ~600 tokens | < $1 |
+| Nova Lite | Input and output tokens vary | Check APAC profile pricing |
 | Transcribe (batch) | ~100 voice notes × 20 s | ≈ $1 (about $0.024 per minute, 15 s minimum per job) |
 | SNS email + SQS + Streams | a few hundred messages | ≈ $0 (free tier) |
 | **Total** | | **≈ $1–5**, well inside the credits |
@@ -177,15 +206,16 @@ FN=$(aws cloudformation describe-stack-resources --stack-name alaav-prod --logic
 aws lambda put-function-concurrency --function-name "$FN" --reserved-concurrent-executions 0   # every API call now gets throttled
 aws lambda delete-function-concurrency --function-name "$FN"                                   # undo
 ```
-Worst case without the kill switch, with the default guards (20 req/s throttle, Bedrock 120/h, voice 20/h, email 60/h)
-saturated around the clock, is roughly $10–15/day. The budget emails you long before the credits are at risk.
+The budget sends alerts only. It cannot stop charges. Monitor usage and tear down after judging when permitted.
 
 ## 5. Teardown
 
 ```bash
-./scripts/teardown.sh      # empties the web bucket, then sam delete
+AWS_REGION=ap-southeast-2 ./scripts/teardown.sh   # empties the web and voice buckets, then sam delete
 ```
-Also delete the `aws-sam-cli-managed-default` stack and bucket if you're done with SAM, and the guardrail budget if you created one.
+It deletes only the Alaav stack. It leaves the `aws-sam-cli-managed-default` artifacts stack alone, because other projects
+in the same account and Region (for example one already deployed with SAM) may use it. Delete the guardrail budget if you
+created one and no longer need it.
 
 ## 6. Practice before you touch the real stack (optional, 30 min)
 

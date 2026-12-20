@@ -1,47 +1,38 @@
 #!/usr/bin/env bash
 # One-command deploy: test → bundle Lambda → sam deploy → build web → upload to S3 → invalidate CloudFront → seed demo → smoke test.
-# Usage: ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh   (both optional)
+# Run from anywhere in the repo, on macOS (bash 3.2 is fine) or Linux. The app runs on AWS; this machine only deploys it.
+#
+#   AWS_REGION=ap-southeast-2 ./scripts/deploy.sh
+#   AWS_REGION=ap-southeast-2 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
+#
+# Sydney uses Nova Lite. Override BEDROCK_MODEL_ID explicitly for another profile, or set it empty for rules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-REGION="${AWS_REGION:-ap-south-1}"
-STACK="${STACK_NAME:-alaav-prod}"
-# BEDROCK_MODEL_ID: unset = auto-pick (in. then global.); "" = Bedrock off (rules parser only).
-
-command -v aws >/dev/null || { echo "aws CLI v2 is required"; exit 1; }
-command -v sam >/dev/null || { echo "AWS SAM CLI is required"; exit 1; }
-aws sts get-caller-identity --query Account --output text >/dev/null || { echo "AWS credentials not configured (aws configure / aws sso login)"; exit 1; }
+# shellcheck source=scripts/aws-env.sh
+. scripts/aws-env.sh
+for tool in npm curl python3; do command -v "$tool" >/dev/null || { echo "$tool is required (python3 is used by smoke.sh)"; exit 1; }; done
 
 echo "==> Pre-flight checks"
 LIMIT=$(aws lambda get-account-settings --region "$REGION" --query 'AccountLimit.ConcurrentExecutions' --output text)
 if [[ "$LIMIT" -lt 100 ]]; then
   echo "  ! Lambda concurrency limit in $REGION is $LIMIT. The 50-request double-booking check needs more:"
   echo "    request an increase in Service Quotas > AWS Lambda > Concurrent executions (ask for 1000) and continue."
+else
+  echo "  ✓ Lambda concurrency limit in $REGION: $LIMIT (shared with any other stacks in this account and region)"
 fi
 PROBE_REGION="${BEDROCK_REGION:-$REGION}"
-# Pick the first Claude Haiku 4.5 inference profile that answers. The India profile (in.) keeps inference inside
-# ap-south-1/ap-south-2, which matters for reports about vulnerable people; global. is the fallback.
-# This probe runs with YOUR credentials, which also completes the one-time model subscription for the account,
-# so the Lambda role's first call doesn't fail on it.
-probe() {
-  aws bedrock-runtime converse --region "$PROBE_REGION" --model-id "$1" \
-    --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}' \
-    >/dev/null 2>/tmp/bedrock-probe.err
-}
-if [[ -z "${BEDROCK_MODEL_ID+x}" ]]; then
-  BEDROCK_MODEL_ID=""
-  for candidate in in.anthropic.claude-haiku-4-5-20251001-v1:0 global.anthropic.claude-haiku-4-5-20251001-v1:0; do
-    if probe "$candidate"; then BEDROCK_MODEL_ID="$candidate"; echo "  ✓ Bedrock $candidate answers in $PROBE_REGION"; break; fi
-    echo "  ! $candidate failed in $PROBE_REGION: $(tail -1 /tmp/bedrock-probe.err)"
-  done
-  if [[ -z "$BEDROCK_MODEL_ID" ]]; then
-    BEDROCK_MODEL_ID="in.anthropic.claude-haiku-4-5-20251001-v1:0"
-    echo "    No profile answered. Deploying with $BEDROCK_MODEL_ID anyway: intake will use the rules parser and"
-    echo "    show the reason until access works (see docs/DEPLOYMENT.md §0.6). Re-run deploy.sh after fixing it."
+BEDROCK_MODEL_ID="${BEDROCK_MODEL_ID-apac.amazon.nova-lite-v1:0}"
+if [[ -n "$BEDROCK_MODEL_ID" ]]; then
+  echo "==> Testing $BEDROCK_MODEL_ID in $PROBE_REGION"
+  if ! aws bedrock-runtime converse --region "$PROBE_REGION" --model-id "$BEDROCK_MODEL_ID" \
+    --messages '[{"role":"user","content":[{"text":"Record OK using probe."}]}]' \
+    --tool-config '{"tools":[{"toolSpec":{"name":"probe","description":"Record OK","inputSchema":{"json":{"type":"object","properties":{"result":{"type":"string"}},"required":["result"]}}}}],"toolChoice":{"tool":{"name":"probe"}}}' \
+    --query 'output.message.content[].toolUse.name' --output text | grep -Fx probe; then
+    echo "Bedrock tool probe failed. Check model access or explicitly set BEDROCK_MODEL_ID='' for rules." >&2
+    exit 1
   fi
-elif [[ -n "$BEDROCK_MODEL_ID" ]]; then
-  probe "$BEDROCK_MODEL_ID" && echo "  ✓ Bedrock $BEDROCK_MODEL_ID answers in $PROBE_REGION" \
-    || echo "  ! Bedrock probe failed in $PROBE_REGION: $(tail -1 /tmp/bedrock-probe.err)"
+else
+  echo "Bedrock disabled explicitly. Using rules."
 fi
 
 echo "==> Installing and testing"
@@ -56,7 +47,7 @@ OVERRIDES="StageName=prod DemoMode=true HoldTtlSeconds=600 BedrockModelId=${BEDR
 if [[ -n "${ALERT_EMAIL:-}" ]]; then OVERRIDES="$OVERRIDES AlertEmail=${ALERT_EMAIL}"; fi
 if [[ -n "${CARETAKER_EMAIL:-}" ]]; then OVERRIDES="$OVERRIDES CaretakerEmail=${CARETAKER_EMAIL}"; fi
 if [[ -n "${BEDROCK_REGION:-}" ]]; then OVERRIDES="$OVERRIDES BedrockRegion=${BEDROCK_REGION}"; fi
-sam deploy --template-file infra/template.yaml --stack-name "$STACK" --region "$REGION" \
+sam_cmd deploy --template-file infra/template.yaml --stack-name "$STACK" --region "$REGION" \
   --resolve-s3 --s3-prefix alaav --capabilities CAPABILITY_IAM \
   --no-confirm-changeset --no-fail-on-empty-changeset \
   --parameter-overrides $OVERRIDES
@@ -77,9 +68,10 @@ echo "==> Seeding demo data"
 curl -fsS -X POST "$APP_URL/api/demo/reset" -H 'content-type: application/json' -d '{"scenario":"surge"}' && echo
 
 echo "==> Smoke test"
-./scripts/smoke.sh "$APP_URL"
+EXPECTED_MODEL_ID="$BEDROCK_MODEL_ID" ./scripts/smoke.sh "$APP_URL"
 
 echo ""
 echo "Done. Open: $APP_URL"
 echo "Dashboard: $(out DashboardUrl)"
 if [[ -n "${CARETAKER_EMAIL:-}" ]]; then echo "Confirm the SNS subscription email sent to $CARETAKER_EMAIL to receive caretaker notifications."; fi
+if [[ -n "${ALERT_EMAIL:-}" ]]; then echo "Confirm the SNS subscription email sent to $ALERT_EMAIL to receive alarms."; fi

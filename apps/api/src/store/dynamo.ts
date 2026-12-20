@@ -429,6 +429,7 @@ export class DynamoStore implements Store {
   }
 
   async consumeQuota(name: string, limit: number, windowSeconds: number, now: Date) {
+    if (!(limit > 0)) return { allowed: false, used: 0 };
     const window = Math.floor(now.getTime() / 1000 / windowSeconds);
     try {
       const res = await this.doc.send(

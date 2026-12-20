@@ -3,12 +3,16 @@
 > *Alaav* (अलाव) is the street bonfire Delhi lights on winter nights. This is software for the people trying to get
 > everyone indoors before it burns out.
 
-**Winter Hacks 2026, Bharat Builds Tour × AWS Builder Center.** Theme: *make winter easier for someone.*
+**WeMakeDevs × AWS Builder Center Winter Hacks 2026**
 
-**Live demo:** `https://<your-cloudfront-domain>` (no login, illustrative data) · **Video:** `<YouTube link>` ·
+**[Live demo](https://d3pcplk2fhq08z.cloudfront.net)** · **Video** `<YouTube link>` · Use fictional data only.
 **Design decisions:** [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)
 
-![Dispatcher console: queue ranked by cold risk, map of people and shelters](docs/screenshots/1-queue-and-map.png)
+**Try the comparison.** Open **Plan beds**, then **Simulate 3°C cold wave**. Compare the same 32 places, open **Why this bed?** and exclude a busy shelter. Return to current weather before holding places.
+
+![Simulated cold-wave allocation](docs/screenshots/3-plan-vs-first-come.png)
+
+**Deployment status.** Typed Hinglish intake returned `parser=bedrock` and `apac.amazon.nova-lite-v1:0` on 20 December. S3 accepted test audio, but starting Transcribe returned HTTP 500. Use typed reports until a full voice retest passes. The sandbox organization SCP blocked Anthropic onboarding (bedrock:PutUseCaseForModelAccess), so the deployment uses Amazon Nova Lite via Bedrock Converse.
 
 ## The problem
 
@@ -24,33 +28,27 @@ report) and shelter caretakers (they update beds).
 
 | | Feature | How |
 |---|---|---|
-| 1 | **Takes reports the way field teams send them:** typed, or a 30-second **voice note** in Hindi or Indian English | Browser recording → presigned S3 POST → **Amazon Transcribe** (automatic hi-IN/en-IN identification) → **Amazon Bedrock** (Claude Haiku 4.5) reads it, including negation that keyword rules miss ("nashe mein nahi hai"); a deterministic English/Hinglish/Devanagari parser is the fallback and second opinion, and disagreements are shown |
+| 1 | **Takes reports the way field teams send them:** typed, or a 30-second **voice note** in Hindi or Indian English | Browser recording → presigned S3 POST → **Amazon Transcribe** (automatic hi-IN/en-IN identification) → **Amazon Bedrock** (Amazon Nova Lite) reads it, including negation that keyword rules miss ("nashe mein nahi hai"); a deterministic English/Hinglish/Devanagari parser is the fallback and second opinion, and disagreements are shown |
 | 2 | **Ranks people by cold risk** and explains each score | Wind chill from live Open-Meteo weather + hours to sunrise + vulnerabilities; recalculated on every read |
-| 3 | **Plans beds for everyone at once** | Min-cost flow: highest risk first, shortest rides for the most vulnerable, category, wheelchair and medical-desk constraints; compared live with first come |
+| 3 | **Plans the whole queue** | Min-cost flow balances unassigned risk and estimated journeys with a medical-desk preference. Capacity, family size and wheelchair access constrain matches. |
 | 4 | **Explains every decision** and **re-plans when a shelter closes** | "Why this bed?" is derived from the plan itself (never an LLM rationalisation); a what-if re-plan shows who moves and who loses a bed |
 | 5 | **Holds beds safely** while many teams act | One conditional DynamoDB write per bed, idempotency keys, saga compensation, 10-minute expiring holds, EventBridge sweeper |
-| 6 | **Tells the shelter someone is coming** | DynamoDB Streams → notifier Lambda → SNS email to the caretaker; a lease turns at-least-once stream delivery into one email per hold (after a crash, at worst one duplicate, never a lost alert), plus partial-batch retries and an SQS dead-letter queue |
+| 6 | **Requests caretaker notification** | DynamoDB Streams → notifier Lambda → SNS. A lease suppresses repeat publishes. Delivery can duplicate or fail. |
 | 7 | **Proves it on screen** | A "double-booking check" fires 50 simultaneous holds at a 5-bed shelter: exactly 5 win. Every answer shows the Lambda request id and region it came from |
 
 ### The demo night: a cold-wave surge
 
-The default demo is a 23:30 cold-wave surge: **60 reports waiting (74 people), 32 free places**. A report is one person
-or one family; a family takes one family room and is never split. Most of the early callers are cold but coping; the most
-vulnerable are found later by patrols. Numbers below are at **23:30 IST on the built-in cold-night weather**
-(6 °C, low 5 °C, wind 8 km/h), the same moment the screenshots show:
+On 20 December 2026 the Sydney API returned 30 shelters, 60 open reports (74 people) and 32 places (23 men’s beds, 5 women’s beds, 4 family rooms). With the cached Open-Meteo low of **11.1°C**, neither plan had critical cases. Alaav placed **5 of 5** high-risk people and first come placed **2 of 5**. Both assigned 43 people. These are illustrative allocations, not real rescue outcomes.
 
-| | First come | Alaav |
-|---|---|---|
-| Critical people left on the street | **4 of 10** | **0 of 10** |
-| High- or critical-risk people sheltered | 23 of 45 | 38 of 45 |
-| Avg. van time for high-risk reports | 20.1 min (est.) | 12.4 min (est.) |
-| Medical cases sent to a shelter with a medical desk | 0 | 6 |
-| Total van minutes | 700.7 | 489.4 |
+**Reproducible local simulation.** With a fresh surge, the preview uses 3°C, wind 9 km/h and eight hours to sunrise. It leaves the queue and weather header unchanged. The comparison below counts people using the risk band for their report. Every family takes one suitable room.
 
-Both methods fill all 32 places and shelter 43 people; the difference is *who* gets them. Risk depends on the weather and on the hours left until
-sunrise, so on the live site the numbers change through the night. Earlier in the evening there are more hours of cold
-ahead, so more people are critical and the gap is larger. To reproduce these exact numbers locally, start the API with
-`ALAAV_NOW=2026-12-16T23:30:00+05:30 npm run dev:api`.
+| Fresh surge, simulated | First come | Alaav |
+|---|---:|---:|
+| Critical people left without a place | 10 of 30 | 0 of 30 |
+| People assigned | 43 of 74 | 43 of 74 |
+| Reports assigned | 32 of 60 | 32 of 60 |
+| Medical reports placed at a medical desk | 0 | 6 |
+| Estimated total van minutes | 700.7 | 489.4 |
 
 An "ordinary night" preset (34 reports / 48 people, 43 free places) is one click away in Demo tools.
 
@@ -62,7 +60,7 @@ An "ordinary night" preset (34 reports / 48 people, 43 free places) is one click
 |---|---|---|
 | ![](docs/screenshots/7-why-this-bed.png) | ![](docs/screenshots/8-what-if-closure.png) | ![](docs/screenshots/5-field-report-intake.png) |
 
-*Screenshots were taken in an offline sandbox with the clock pinned to 23:30 IST, so the basemap tiles are missing and the weather shows the offline default. The deployed app shows the CARTO dark basemap and live Open-Meteo weather.*
+*The plan screenshot shows a local simulation. The other screenshots show an earlier offline run with a fixed clock. Map coverage depends on CARTO availability.*
 
 ## Architecture
 
@@ -83,7 +81,7 @@ Details, data model, access patterns and failure handling: [docs/ARCHITECTURE.md
 | **API Gateway HTTP API** | Public API, throttling (20 rps / 60 burst), JSON access logs |
 | **DynamoDB** (3 tables, on-demand) + **Streams** | Per-item conditional writes are the concurrency primitive for bed holds; a GSI serves the queue; the Requests stream drives notifications (outbox pattern without an outbox table) |
 | **Amazon Transcribe** | Batch transcription of field voice notes with automatic language identification (Hindi / Indian English) |
-| **Amazon Bedrock** | Inference only: structured extraction from free text and transcripts through a global cross-Region inference profile from ap-south-1 |
+| **Amazon Bedrock** | Nova Lite via Converse with a named intake tool, validated output and an explicit rules fallback. The APAC inference profile may route outside Australia. |
 | **S3** (2 buckets) | Private web hosting behind CloudFront (OAC); voice notes and transcripts with a 1-day lifecycle rule |
 | **SNS** | Caretaker notifications (per-shelter `shelterId` message attribute for filter policies) and alarm emails |
 | **SQS** | Dead-letter queue for notifications that fail three times, with an alarm |
@@ -91,7 +89,7 @@ Details, data model, access patterns and failure handling: [docs/ARCHITECTURE.md
 | **CloudFront** | HTTPS, India edges, same-origin `/api/*` routing (no hard-coded URLs, no CORS) |
 | **CloudWatch** | Logs, Embedded Metric Format custom metrics, a dashboard (holds, rejects, contention, optimiser time, notifications, Transcribe) and alarms |
 | **AWS Budgets** | $10/month cost guardrail |
-| **IAM** | Least-privilege roles: table-scoped CRUD, bucket-scoped S3, Bedrock invoke limited to Haiku 4.5, SNS publish to one topic |
+| **IAM** | Table and bucket policies, Nova and Haiku 4.5 invocation resources, one caretaker topic. Transcribe actions use a wildcard resource. |
 | **AWS SAM** | All of the above in one template: `infra/template.yaml` |
 
 ## The engineering centrepieces
@@ -122,10 +120,7 @@ Retries reuse the `Idempotency-Key`, which maps to the same `holdId`, so a retry
 or the medical desk that justified a longer ride. It's computed from the plan, so it can't disagree with it. The "what if
 a shelter closes?" re-plan diffs the new optimum against the old one: who moves, how many extra minutes, who loses a bed.
 
-**4. Event-driven notifications.** DynamoDB Streams deliver at least once and Lambda retries whole batches, so the notifier
-claims each hold with a conditional write before publishing (a redelivered record finds the claim and skips). A failed
-publish releases its claim and is reported through `batchItemFailures`, so only that record is retried; after three failures
-it goes to an SQS dead-letter queue with an alarm on it.
+**4. Event-driven notifications.** The notifier leases a hold, publishes to SNS and marks it done. A crash between publish and marking done can duplicate a message. On publish error it releases the lease and returns the failed sequence number. Later records may replay. The mapping allows three retries and sends exhausted failures to SQS. An accepted publish does not confirm inbox delivery.
 
 **5. Explainable risk.** Wind chill (Environment Canada formula) + exposure hours + vulnerability points, scaled by how cold
 it is. The score is monotonic and clamped, every point comes with a stated reason, and it's described as a triage aid, not a
@@ -143,29 +138,32 @@ npm ci
 npm run dev:api    # http://localhost:8787, in-memory store, demo night seeded, sweeper every 30 s
 npm run dev:web    # http://localhost:5173 (proxies /api to the API)
 ```
-Optional: `cp apps/api/.env.example apps/api/.env` and set `BEDROCK_MODEL_ID` plus AWS credentials to use Bedrock locally.
+Optional local Bedrock requires an authenticated AWS profile. Export AWS_REGION and BEDROCK_MODEL_ID before launching the API. See apps/api/.env.example.
 
 ## Tests
 
 ```bash
-npm test            # 132 unit/integration tests (core + API on in-memory AND DynamoDB emulator)
-npm run test:e2e    # 9 Playwright browser tests (uses your installed Chrome and its fake microphone)
+npm test            # 34 core + 105 API tests
+npm run test:e2e    # 10 browser tests
 npm run typecheck
 npm run bench       # optimiser vs first come at 50–1,000 reports
 ```
-**141 automated tests, all passing on 19 Dec 2026, locally and on GitHub Actions.** See [docs/TESTING.md](docs/TESTING.md) for what each covers and what's not
-yet tested.
+
+See [local verification and limits](docs/TESTING.md).
 
 ## Deploy to AWS
 
-Alaav runs fully serverless (no EC2): one SAM template creates every resource in ap-south-1, and CloudFront provides the
-HTTPS origin that browsers require before they allow microphone recording.
+Alaav runs fully serverless (no EC2): one SAM template creates every resource in one Region, and CloudFront provides the
+HTTPS origin that browsers require before they allow microphone recording. This deployment uses **Sydney
+(`ap-southeast-2`)** for the regional services. CloudFront is global and the Nova profile is APAC.
+See the [deployment guide](docs/DEPLOYMENT.md) for key setup, email subscriptions and the demo reset.
 
 ```bash
-export AWS_REGION=ap-south-1
+aws login                                          # or SSO / static keys
+export AWS_REGION=ap-southeast-2
+export BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
                                                    # test → bundle → sam deploy → upload web → seed → smoke test
-./scripts/teardown.sh                              # remove everything
 ```
 The step-by-step guide covers account prep, MFA, the budget, Bedrock access, IAM, environment variables, logs, cost and
 teardown: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The expected cost for the hackathon is about $1–5.
@@ -180,7 +178,7 @@ example responses: [docs/API.md](docs/API.md).
 This folder is the repository root: `package.json`, `package-lock.json` and `.github/workflows/ci.yml` sit at the top.
 
 ```
-.github/         CI: typecheck, 132 unit/integration tests, builds, cfn-lint, 9 Playwright tests on every push
+.github/         CI: typecheck, 139 unit/integration tests, builds, cfn-lint, 10 Playwright tests on every push
 packages/core/   risk model, min-cost flow, matcher, explanations + what-if, intake parser, synthetic data (+ tests, benchmark)
 apps/api/        Lambda handlers (api, sweeper, notifier), router, DynamoDB + memory stores, voice, intake,
                  shelter CSV importer (+ tests against dynalite)
@@ -195,17 +193,17 @@ docs/            design decisions, architecture, algorithms, API, deployment, te
 Judges must be able to use the app without an account, so the public routes are protected by limits rather than login:
 - API Gateway throttling: 20 req/s steady, burst 60 (enough for the 50-request double-booking check).
 - Hourly quotas shared by every Lambda (atomic DynamoDB counters): Bedrock 120/h (then the rules parser, with the reason
-  shown), voice notes 20/h (then 429), caretaker emails 60/h. That bounds worst-case paid-AI spend at about $10/day even
-  under a sustained attack.
+  shown), voice uploads and start attempts separately 20/h (then 429), caretaker publishes 60/h.
+  These controls limit usage. They do not cap total spend or authenticate operators.
 - Voice uploads use a presigned **POST** that S3 itself limits to 2 MB and one content type, valid for 5 minutes; audio
-  and transcripts are deleted after 1 day.
+  and transcripts are subject to a one-day expiration policy.
 - Kill switch in seconds: `aws lambda put-function-concurrency --function-name <ApiFunction> --reserved-concurrent-executions 0`.
 - Production would add Cognito for staff on all write routes.
 
 ## Security considerations
-Private S3 with OAC; least-privilege IAM; no secrets anywhere (weather needs no key, Bedrock uses the role); strict input
+S3 uses private origins and Bedrock uses the Lambda role. The browser CARTO key is visible in the web bundle. Apply input
 validation and a 64 KB body cap; API throttling; demo-only endpoints can be switched off with `DemoMode=false`; direct holds
-only on sandbox shelters; no personal identifiers collected; the audit log expires after 30 days.
+only on sandbox shelters. Free text and voice may contain personal information. Use synthetic data only.
 
 ## Known limitations
 - **No authentication in demo mode,** so judges can try it. Production needs Cognito (or IAM Identity Center) on all write routes.
@@ -225,9 +223,7 @@ NGO pilot → Cognito → nightly import of DUSIB's published shelter occupancy 
 calibrated risk model trained on SageMaker once outcome data exists → multi-city.
 
 ## AI coding tool disclosure
-This project was designed and built with substantial help from **Claude (Anthropic)**, an AI assistant, for ideation,
-architecture, code, tests and documentation. Every test result and benchmark number in this repository comes from actually
-running the code; nothing was typed in by hand.
+Claude (Anthropic) assisted with ideation, architecture, implementation, tests and documentation. OpenAI ChatGPT / Codex assisted with review, fixes, testing, diagrams and documentation.
 
 ## Credits
 Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Map data © OpenStreetMap contributors, tiles © CARTO.

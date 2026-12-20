@@ -3,6 +3,9 @@ import { useEffect } from 'react';
 import type { Assignment, RescueRequest, Shelter } from '@alaav/core';
 import { BAND_COLOR, personSummary } from '../format';
 
+const key = import.meta.env.VITE_CARTO_API_KEY?.trim();
+const tiles = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+
 interface Props {
   shelters: Shelter[];
   requests: RescueRequest[];
@@ -69,7 +72,7 @@ export function MapView({ shelters, requests, selectedId, onSelect, lines, pin, 
     <div className={`map-wrap${pinMode ? ' pinning' : ''}`}>
       <MapContainer center={[28.625, 77.215]} zoom={12} zoomSnap={0.25} zoomDelta={0.5} className="map" zoomControl={false} preferCanvas>
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          url={key ? tiles + '?key=' + encodeURIComponent(key) : tiles}
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
           subdomains="abcd"
           maxZoom={19}

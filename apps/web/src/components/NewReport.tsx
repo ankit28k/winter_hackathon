@@ -114,7 +114,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
           )}
           <p className="fine">
             {parsed.parser === 'bedrock'
-              ? `Read by Amazon Bedrock (${parsed.modelId ?? 'Claude'}), cross-checked with the keyword rules.`
+              ? `Read by Amazon Bedrock (${parsed.modelId ?? 'Converse'}), cross-checked with the keyword rules.`
               : parsed.fallbackReason === 'HourlyQuotaReached'
                 ? 'This demo’s hourly Amazon Bedrock budget is used up, so the built-in rules parser read it.'
                 : parsed.fallbackReason
@@ -132,7 +132,10 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
         <legend>Bed type</legend>
         <div className="seg">
           {(['men', 'women', 'family'] as BedCategory[]).map((c) => (
-            <button key={c} className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => setCategory(c)}>
+            <button key={c} className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => {
+              setCategory(c);
+              setGroupSize(c === 'family' ? Math.max(2, groupSize) : 1);
+            }}>
               {CATEGORY_LABEL[c]}
             </button>
           ))}

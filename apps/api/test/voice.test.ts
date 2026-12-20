@@ -101,6 +101,19 @@ describe('voice intake', () => {
     expect((await call('GET', `/intake/voice/${id2}`)).body).toMatchObject({ status: 'failed', reason: /No speech/ });
   });
 
+  it('handles start errors without leaking service details and caps attempts independently', async () => {
+    const v = fakeVoice();
+    v.backend.startJob = async () => { throw new Error('private service details'); };
+    const call = app(v.backend, { voiceHourlyLimit: 1 });
+    const up = await call('POST', '/intake/voice', { contentType: 'audio/webm' });
+    const path = '/intake/voice/' + up.body.id + '/transcribe';
+    const res = await call('POST', path);
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe('TRANSCRIBE_START_FAILED');
+    expect(JSON.stringify(res.body)).not.toContain('private service details');
+    expect((await call('POST', path)).status).toBe(429);
+  });
+
   it('caps voice notes per hour (429) so a public demo cannot run up Transcribe costs', async () => {
     const call = app(fakeVoice().backend, { voiceHourlyLimit: 2 });
     expect((await call('POST', '/intake/voice', { contentType: 'audio/webm' })).status).toBe(201);
@@ -156,12 +169,12 @@ describe('Bedrock as primary reader', () => {
 describe('Bedrock fallback is never silent', () => {
   it('reports why it fell back when Bedrock is configured but unreachable', async () => {
     const { parseFieldReport } = await import('../src/services/intake.js');
-    // No credentials/network in CI: the SDK call fails fast, which is exactly the silent-fallback case to surface.
-    const res = await parseFieldReport('Old man near Kashmere Gate, no blanket', 'global.anthropic.claude-haiku-4-5-20251001-v1:0', 'ap-south-1');
-    expect(res.parser).toBe('rules');
-    expect(res.fallbackReason).toBeTruthy();
+    const res = await parseFieldReport('Old man near Kashmere Gate, no blanket', 'apac.amazon.nova-lite-v1:0', 'ap-southeast-2', {
+      converse: async () => { throw Object.assign(new Error('offline'), { name: 'TimeoutError' }); },
+    });
+    expect(res).toMatchObject({ parser: 'rules', fallbackReason: 'TimeoutError' });
     expect(res.flags.noBlanket).toBe(true);
     const off = await parseFieldReport('Old man near Kashmere Gate', null, 'ap-south-1');
     expect(off.fallbackReason).toBeUndefined();
-  }, 20_000);
+  });
 });

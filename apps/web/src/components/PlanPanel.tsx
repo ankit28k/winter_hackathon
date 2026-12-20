@@ -11,7 +11,8 @@ interface Props {
   setView: (v: PlanView) => void;
   requests: RescueRequest[];
   shelters: Shelter[];
-  onPlan: (closed?: string[]) => Promise<void>;
+  demo: boolean;
+  onPlan: (closed?: string[], coldWave?: boolean) => Promise<void>;
   onCommitted: (msg: string) => void;
   onError: (msg: string) => void;
   planning: boolean;
@@ -30,7 +31,7 @@ function Row({ label, a, b, better }: { label: string; a: number; b: number; bet
 
 const short = (s?: Shelter) => s?.name.replace('Rain Basera – ', '') ?? '';
 
-export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onCommitted, onError, planning }: Props) {
+export function PlanPanel({ demo, plan, view, setView, requests, shelters, onPlan, onCommitted, onError, planning }: Props) {
   const [committing, setCommitting] = useState(false);
   const [result, setResult] = useState<{ held: number; conflicts: number } | null>(null);
   const [openWhy, setOpenWhy] = useState<string | null>(null);
@@ -43,8 +44,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
       <div className="panel-body">
         <h2>Plan tonight’s beds</h2>
         <p>
-          Alaav assigns every waiting person to a free, suitable bed at once. People in more danger get beds first and shorter van
-          rides.
+          Alaav plans for the whole queue, balancing cold risk, suitable capacity and estimated travel time.
         </p>
         <p className="muted">It also runs today’s method, first come first served to the nearest bed, so you can compare.</p>
         <button className="btn primary" onClick={() => void onPlan()} disabled={planning}>
@@ -54,13 +54,17 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
     );
   }
 
+  const preview = !!plan.coldWave;
   const o = plan.optimal.metrics;
   const g = plan.greedy.metrics;
   // Lead with the most severe band where the two methods differ.
   const hero =
-    o.criticalTotal > 0
+    o.highRiskPeopleTotal === 0
+      ? { label: 'total', first: g.peopleTotal - g.peopleServed, alaav: o.peopleTotal - o.peopleServed, total: o.peopleTotal }
+    :
+    o.criticalTotal > 0 && (g.criticalPeopleServed !== o.criticalPeopleServed || g.highRiskPeopleServed === o.highRiskPeopleServed)
       ? { label: 'critical', first: g.criticalPeopleTotal - g.criticalPeopleServed, alaav: o.criticalPeopleTotal - o.criticalPeopleServed, total: o.criticalPeopleTotal }
-      : { label: 'high-risk', first: g.highRiskPeopleTotal - g.highRiskPeopleServed, alaav: o.highRiskPeopleTotal - o.highRiskPeopleServed, total: o.highRiskPeopleTotal };
+      : { label: o.criticalTotal ? 'high or critical risk' : 'high-risk', first: g.highRiskPeopleTotal - g.highRiskPeopleServed, alaav: o.highRiskPeopleTotal - o.highRiskPeopleServed, total: o.highRiskPeopleTotal };
   const greedyBy = new Map(plan.greedy.assignments.map((a) => [a.requestId, a.shelterId]));
   const changed = plan.optimal.assignments
     .filter((a) => greedyBy.get(a.requestId) !== a.shelterId)
@@ -77,7 +81,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
   const planned = new Set([...plan.optimal.assignments.map((a) => a.requestId), ...plan.optimal.unassigned.map((u) => u.requestId)]);
   const newSince = requests.filter((r) => r.status === 'open' && !planned.has(r.requestId));
 
-  // After a what-if, the closed shelter is really closed: commit the re-plan, not the baseline.
+  // A closure excludes that shelter from this batch only.
   const toCommit = wi ? wi.plan : plan.optimal;
   const commit = async () => {
     setCommitting(true);
@@ -90,7 +94,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
       onCommitted(
         res.conflicts
           ? `${res.held} places held. ${res.conflicts} changed while you were looking; plan again for those.`
-          : `${res.held} places held. Caretakers are notified and vans can leave.`,
+          : `${res.held} places held. Check activity for notification status.`,
       );
     } catch (e) {
       onError((e as Error).message);
@@ -101,6 +105,15 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
 
   return (
     <div className="panel-body">
+      {demo && (
+        <div className="scenario">
+          <strong role="status">{preview ? 'Simulation · 3°C · 9 km/h wind · 8 h to sunrise' : 'Current weather plan'}</strong>
+          {preview && <small>Preview only. Map and plan use simulated risk. Queue and weather stay unchanged.</small>}
+          <button className="btn small" disabled={planning || committing} onClick={() => void onPlan(undefined, !preview)}>
+            {preview ? 'Return to current weather' : 'Simulate 3°C cold wave'}
+          </button>
+        </div>
+      )}
       <h2>
         {plan.optimal.unassigned.length
           ? `${o.requests} reports (${o.peopleTotal} people), places for ${o.served}`
@@ -115,7 +128,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
         <div className="callout" role="status">
           {newSince.length} new {newSince.length === 1 ? 'report' : 'reports'} since this plan
           {newSince.some((r) => r.risk.band === 'CRITICAL') ? ', including critical' : ''}. Beds already held stay held.{' '}
-          <button className="link" onClick={() => void onPlan()}>
+          <button className="link" onClick={() => void onPlan(undefined, preview)}>
             Plan again
           </button>
         </div>
@@ -145,9 +158,9 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
         </thead>
         <tbody>
           <Row label="Reports given a place" a={o.served} b={g.served} better="higher" />
-          <Row label="People sheltered" a={o.peopleServed} b={g.peopleServed} better="higher" />
-          <Row label="Critical people sheltered" a={o.criticalPeopleServed} b={g.criticalPeopleServed} better="higher" />
-          <Row label="High- or critical-risk people sheltered" a={o.highRiskPeopleServed} b={g.highRiskPeopleServed} better="higher" />
+          <Row label="People assigned" a={o.peopleServed} b={g.peopleServed} better="higher" />
+          <Row label="Critical people assigned" a={o.criticalPeopleServed} b={g.criticalPeopleServed} better="higher" />
+          <Row label="High- or critical-risk people assigned" a={o.highRiskPeopleServed} b={g.highRiskPeopleServed} better="higher" />
           <Row label="Avg. van time, high-risk (est. min)" a={o.meanTravelHighRisk} b={g.meanTravelHighRisk} better="lower" />
           <Row label="Medical cases at a medical desk" a={o.medicalAtDesk} b={g.medicalAtDesk} better="higher" />
           <Row label="Total van minutes (est.)" a={o.totalTravelMinutes} b={g.totalTravelMinutes} better="lower" />
@@ -208,7 +221,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
         <>
           <h3>No place tonight ({plan.optimal.unassigned.length} {plan.optimal.unassigned.length === 1 ? 'report' : 'reports'})</h3>
           <p className="fine">
-            Lowest risk first to wait. Send a blanket and tea now; they move up the list as beds free or the night gets colder.
+            Review unassigned reports and arrange outreach. Capacity, travel limits and accessibility can prevent a match.
           </p>
         </>
       )}
@@ -227,7 +240,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
           className="btn small"
           disabled={!closeId || planning}
           onClick={async () => {
-            await onPlan([closeId]);
+            await onPlan([closeId], preview);
             setView('whatif');
           }}
         >
@@ -251,17 +264,19 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
         </p>
       )}
 
-      {result ? (
+      {preview ? (
+        <p className="fine">Return to current weather to hold places.</p>
+      ) : result ? (
         <p className="callout ok">
           {result.held} places held{result.conflicts ? `, ${result.conflicts} conflicts` : ''}. Holds expire in 10 minutes unless the person
           arrives.
         </p>
       ) : (
         <div className="row">
-          <button className="btn primary" onClick={() => void commit()} disabled={committing || toCommit.assignments.length === 0}>
+          <button className="btn primary" onClick={() => void commit()} disabled={planning || committing || toCommit.assignments.length === 0}>
             {committing ? 'Holding beds…' : `Hold ${toCommit.assignments.length} places${wi ? ' (after closure)' : ''}`}
           </button>
-          <button className="btn" onClick={() => void onPlan()} disabled={planning}>
+          <button className="btn" onClick={() => void onPlan(undefined, preview)} disabled={planning}>
             Plan again
           </button>
         </div>

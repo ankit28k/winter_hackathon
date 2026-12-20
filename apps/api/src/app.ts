@@ -253,8 +253,21 @@ export function buildRouter(d: AppDeps): Router {
   r.add('POST', '/intake/voice/:id/transcribe', async (_q, p) => {
     const voice = requireVoice();
     const id = requireVoiceId(p.id!);
+    // Upload quotas alone cannot bound calls with a syntactically valid job ID.
+    const quota = await store.consumeQuota('voice-start', config.voiceHourlyLimit, 3600, d.now());
+    if (!quota.allowed) throw new ApiError(429, 'VOICE_QUOTA', 'Transcription start limit reached. Type the report instead.');
     const k = voiceKeys(id);
-    await voice.startJob(k.job, `s3://${process.env.VOICE_BUCKET ?? 'bucket'}/${k.audio}`, k.format, k.transcript);
+    try {
+      await voice.startJob(k.job, `s3://${process.env.VOICE_BUCKET ?? 'bucket'}/${k.audio}`, k.format, k.transcript);
+    } catch (error) {
+      const err = error as { name?: string; $metadata?: { requestId?: string; httpStatusCode?: number } };
+      metric('VoiceTranscriptionFailed', 1);
+      log('error', 'Transcribe start failed', {
+        reason: err?.name, awsRequestId: err?.$metadata?.requestId,
+        httpStatus: err?.$metadata?.httpStatusCode, format: k.format,
+      });
+      throw new ApiError(502, 'TRANSCRIBE_START_FAILED', 'Upload finished, but Amazon Transcribe could not start. Type the report instead.');
+    }
     metric('VoiceTranscriptionStarted', 1);
     return ok({ id, status: 'processing' }, 202);
   });
@@ -271,12 +284,21 @@ export function buildRouter(d: AppDeps): Router {
 
   r.add('POST', '/allocations/plan', async (q) => {
     const body = parseBody(q, planSchema);
-    const plan = await buildPlan(store, await d.weather(), d.now(), body);
+    if (body.coldWave) requireDemo();
+    const now = d.now();
+    const weather = await d.weather();
+    const scenario = body.coldWave ? {
+      ...weather, source: 'manual' as const, temperatureC: 3, overnightMinC: 3, windKmh: 9,
+      sunrise: new Date(now.getTime() + 8 * 3600_000).toISOString(), observedAt: now.toISOString(),
+    } : weather;
+    const plan = await buildPlan(store, scenario, now, body);
+    if (body.coldWave) return ok({ ...plan, planId: 'SIM-' + plan.planId, coldWave: true });
     return ok(plan);
   });
 
   r.add('POST', '/allocations/commit', async (q) => {
     const body = parseBody(q, commitSchema);
+    if (body.planId.startsWith('SIM-')) throw new ApiError(400, 'PREVIEW_ONLY', 'Re-plan with current weather before holding places');
     if (body.assignments.some((a) => isSandbox(a.shelterId))) throw new ApiError(400, 'SANDBOX_SHELTER', 'Plan references a sandbox shelter');
     return ok(await commitPlan(store, { ...body, ttlSeconds: config.holdTtlSeconds, now: d.now() }));
   });

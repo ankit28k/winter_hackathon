@@ -31,7 +31,10 @@ export const createRequestSchema = z
     flags: flagsSchema.default({}),
     reportedBy: z.string().trim().min(1).max(60).default('dispatcher'),
   })
-  .strict();
+  .strict()
+  .refine((r) => r.category === 'family' || r.groupSize === 1, {
+    path: ['groupSize'], message: 'A single bed fits one person. Choose family for a group.',
+  });
 
 export const parseIntakeSchema = z.object({ text: z.string().trim().min(3).max(1000) }).strict();
 
@@ -53,6 +56,7 @@ export const directHoldSchema = z
 
 export const planSchema = z
   .object({
+    coldWave: z.boolean().optional(),
     maxTravelMinutes: z.number().min(5).max(180).optional(),
     requestIds: z.array(z.string()).max(2000).optional(),
     /** What-if: re-plan as if these shelters closed (flooded, fire, police drive) and diff against the baseline. */

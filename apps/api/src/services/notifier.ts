@@ -78,10 +78,10 @@ export interface NotifierOptions {
  *   1. acquire a lease on notify#<holdId> (conditional put; a pending lease past its deadline can be taken over)
  *   2. publish to SNS
  *   3. mark the lease done
- * A crash between 1 and 2 → the lease expires and a retry sends (no lost email).
+ * A crash between 1 and 2 → the lease expires and a retry sends if retries remain.
  * A crash between 2 and 3 → a retry after expiry sends again (a rare duplicate, which is the safe failure for this message).
  * Duplicate stream records after 3 → "done" → skipped.
- * A publish error releases the lease and reports only that record in batchItemFailures; after 3 tries → SQS DLQ.
+ * A publish error releases the lease and reports only that record in batchItemFailures; retry exhaustion → SQS failure destination.
  */
 export async function handleStreamRecords(records: StreamRecord[], store: Store, publish: Publisher, opts: NotifierOptions = {}) {
   const clock = opts.clock ?? (() => new Date());
@@ -139,7 +139,7 @@ export async function handleStreamRecords(records: StreamRecord[], store: Store,
         type: 'CARETAKER_NOTIFIED',
         requestId: next.requestId,
         shelterId: next.shelterId,
-        detail: 'Shelter caretaker notified of incoming arrival',
+        detail: 'SNS accepted the caretaker notification',
       });
     } catch (e) {
       log('error', 'notify failed', { record: id, error: String(e) });
