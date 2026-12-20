@@ -5,7 +5,7 @@
 
 **WeMakeDevs × AWS Builder Center Winter Hacks 2026**
 
-**[Live demo](https://d3pcplk2fhq08z.cloudfront.net)** · **Video** `<YouTube link>` · Use fictional data only.
+**[Live demo](https://d3pcplk2fhq08z.cloudfront.net)** · **Video** [`<YouTube link>`](https://youtu.be/bzUekXDYAYk) · Use fictional data only.
 **Design decisions:** [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)
 
 **Try the comparison.** Open **Plan beds**, then **Simulate 3°C cold wave**. Compare the same 32 places, open **Why this bed?** and exclude a busy shelter. Return to current weather before holding places.
